@@ -65,11 +65,13 @@ export async function fetchAdminFiles(): Promise<AdminFile[]> {
 
   try {
     while (hasNextPage) {
+      // Explicit type stops endCursor's inference from looping through response
+      const variables: { first: number; after: string | null } = {
+        first: 250,
+        after: endCursor,
+      };
       const response = await client.request<FilesResponse>(query, {
-        variables: {
-          first: 250,
-          after: endCursor,
-        },
+        variables,
       });
 
       if (!response.data) {
