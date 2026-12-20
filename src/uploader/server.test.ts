@@ -1,0 +1,252 @@
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { request } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadPhotos, photoMap } from "../content/photos";
+import { loadPlants } from "../content/plants";
+import type { Roots } from "./assign";
+import { createUploader, route } from "./server";
+
+let dir: string;
+let roots: Roots;
+
+const INDEX = `---
+handle: fern
+title: "Fern"
+carousel: [] # newest last
+watering: weekly
+---
+Body stays.
+`;
+
+async function put(file: string, text: string) {
+  await mkdir(dirname(join(dir, file)), { recursive: true });
+  await writeFile(join(dir, file), text);
+}
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "uploader-"));
+  roots = { contentRoot: join(dir, "content"), mediaDir: join(dir, "media") };
+  for (const [handle, type] of [
+    ["f2", "camerabody"],
+    ["nikkor", "lens"],
+    ["gold", "filmstock"],
+    ["full", "filmformat"],
+  ]) {
+    await put(
+      `content/gear/${handle}.md`,
+      `---\nhandle: ${handle}\ntype: ${type}\ndisplay_name: ${handle}\ndate: 2025-01-01\n---\n`,
+    );
+  }
+  await put("content/plants/fern/index.md", INDEX);
+  await mkdir(join(dir, "media", "ready"), { recursive: true });
+  await mkdir(join(dir, "media", "done"), { recursive: true });
+  const image = sharp({ create: { width: 960, height: 640, channels: 3, background: "#369" } });
+  for (const name of ["a", "b", "c"]) {
+    await image.clone().webp().toFile(join(dir, "media", "ready", `${name}.webp`));
+  }
+  await image
+    .clone()
+    .withExif({ IFD0: { Make: "Nikon" } })
+    .jpeg()
+    .toFile(join(dir, "media", "done", "a.JPG"));
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const get = async (url: string) => {
+  const reply = await route("GET", url, "", roots);
+  return { status: reply.status, data: JSON.parse(String(reply.body)) };
+};
+
+const post = async (body: unknown) => {
+  const reply = await route("POST", "/api/assign", JSON.stringify(body), roots);
+  return { status: reply.status, data: JSON.parse(String(reply.body)) };
+};
+
+const photography = {
+  files: ["a.webp", "b.webp", "c.webp"],
+  kind: "photography",
+  date: "2025-08-22",
+  alt: 'Fog: "ridge" #1',
+  camera: "f2",
+  lens: "nikkor",
+  film: "gold",
+  format: "full",
+};
+
+const plant = { kind: "plant", date: "2025-08-24", plant: "fern" };
+
+const photos = () => loadPhotos(roots.contentRoot);
+const plants = () => loadPlants(photoMap(photos()), roots.contentRoot);
+
+describe("GET /api/inbox and /api/options", () => {
+  it("lists ready files with sizes and EXIF from the done/ original", async () => {
+    expect((await get("/api/inbox")).data.files).toEqual([
+      { file: "a.webp", width: 960, height: 640, exif: { make: "Nikon" } },
+      { file: "b.webp", width: 960, height: 640, exif: {} },
+      { file: "c.webp", width: 960, height: 640, exif: {} },
+    ]);
+  });
+
+  it("leaves out assigned files", async () => {
+    await post({ ...photography, files: ["b.webp"] });
+    const files = (await get("/api/inbox")).data.files;
+    expect(files.map((f: { file: string }) => f.file)).toEqual(["a.webp", "c.webp"]);
+  });
+
+  it("returns plants, journal dates and gear by type", async () => {
+    await put("content/plants/fern/journal/2025-01-02.md", "---\ndate: 2025-01-02\ntitle: T\n---\n");
+    expect((await get("/api/options")).data).toEqual({
+      plants: [{ handle: "fern", journalDates: ["2025-01-02"] }],
+      gear: { camerabody: ["f2"], lens: ["nikkor"], filmstock: ["gold"], filmformat: ["full"] },
+    });
+  });
+});
+
+describe("POST /api/assign", () => {
+  it("writes three photography files with consecutive handles that parse", async () => {
+    const { status, data } = await post(photography);
+    expect(status).toBe(200);
+    const handles = ["001", "002", "003"].map((n) => `photo-2025-08-22-${n}`);
+    expect(data.handles).toEqual(handles);
+    expect(data.written).toEqual(
+      handles.map((h) => join(roots.contentRoot, "photos/2025", `${h}.md`)),
+    );
+    expect(photos()[0]).toEqual({
+      handle: handles[0],
+      kind: "photography",
+      date: "2025-08-22",
+      source: "media/ready/a.webp",
+      alt: 'Fog: "ridge" #1',
+      camera: "f2",
+      lens: "nikkor",
+      film: "gold",
+      format: "full",
+    });
+    expect(photos()).toHaveLength(3);
+  });
+
+  it.each([
+    ["a missing format", { format: undefined }, "a.webp: format: required"],
+    ["an unknown gear handle", { lens: "nope" }, 'a.webp: lens: unknown lens "nope"'],
+    ["a gear handle of the wrong type", { camera: "gold" }, 'camera: unknown camerabody "gold"'],
+    ["one bad file", { files: ["a.webp", "../x.webp"] }, "../x.webp: not a file in media/ready"],
+    ["a repeated file", { files: ["a.webp", "a.webp"] }, "a.webp: listed twice"],
+    ["a bad date", { date: "2025-02-30" }, "date: is not a real date"],
+  ])("returns 400 and writes nothing for %s", async (_name, change, message) => {
+    const { status, data } = await post({ ...photography, ...change });
+    expect(status).toBe(400);
+    expect(data.errors.join("\n")).toContain(message);
+    expect(photos()).toEqual([]);
+  });
+
+  it("rejects a file that is already assigned", async () => {
+    await post(photography);
+    const { status, data } = await post(photography);
+    expect(status).toBe(400);
+    expect(data.errors).toContain("a.webp: already assigned");
+    expect(photos()).toHaveLength(3);
+  });
+
+  it("appends to the carousel and keeps the rest of the file", async () => {
+    const { status, data } = await post({ ...plant, files: ["a.webp", "b.webp"], placement: "carousel" });
+    expect(status).toBe(200);
+    expect(plants()[0].carousel).toEqual(data.handles);
+    expect(await readFile(join(dir, "content/plants/fern/index.md"), "utf8")).toBe(
+      INDEX.replace("[]", `[${data.handles.join(", ")}]`),
+    );
+  });
+
+  it("creates a journal entry, then appends to it", async () => {
+    const journal = { ...plant, placement: "journal", entryDate: "2025-08-24" };
+    await post({ ...journal, files: ["a.webp"], title: "New: growth" });
+    await post({ ...journal, files: ["b.webp"] });
+    expect(plants()[0].journal).toMatchObject([
+      {
+        date: "2025-08-24",
+        title: "New: growth",
+        photos: ["photo-2025-08-24-001", "photo-2025-08-24-002"],
+      },
+    ]);
+  });
+
+  it("appends to a suffixed entry when it is the only one for that date", async () => {
+    await put("content/plants/fern/journal/2025-08-24-2.md", "---\ndate: 2025-08-24\ntitle: T\n---\nText\n");
+    await post({ ...plant, files: ["a.webp"], placement: "journal", entryDate: "2025-08-24" });
+    expect(await readdir(join(dir, "content/plants/fern/journal"))).toEqual(["2025-08-24-2.md"]);
+    expect(plants()[0].journal[0]).toMatchObject({ photos: ["photo-2025-08-24-001"], body: "Text\n" });
+  });
+
+  it.each([
+    ["an unknown plant", { plant: "nope", placement: "carousel" }, 'unknown plant "nope"'],
+    ["a journal without entryDate", { placement: "journal" }, "entryDate: required"],
+    ["gear on a plant photo", { placement: "carousel", camera: "f2" }, "camera"],
+  ])("returns 400 for %s", async (_name, change, message) => {
+    const { status, data } = await post({ ...plant, files: ["a.webp"], ...change });
+    expect(status).toBe(400);
+    expect(data.errors.join("\n")).toContain(message);
+    expect(photos()).toEqual([]);
+  });
+
+  it("returns 400 for invalid JSON", async () => {
+    expect((await route("POST", "/api/assign", "{", roots)).status).toBe(400);
+  });
+});
+
+describe("thumbnails and index", () => {
+  it("makes a cached thumbnail with long edge 480", async () => {
+    const reply = await route("GET", "/media/thumbs/a.webp", "", roots);
+    expect(reply.status).toBe(200);
+    expect(await sharp(reply.body as Buffer).metadata()).toMatchObject({ width: 480, height: 320 });
+    expect(await readdir(join(dir, "media", "thumbs"))).toEqual(["a.webp"]);
+  });
+
+  it.each([
+    "../done/a.JPG",
+    "..%2Fready%2Fa.webp",
+    "%2Fetc%2Fpasswd",
+    "%2E%2E/ready/a.webp",
+    "..%5Ca.webp",
+    "%E0%A4%A",
+    "missing.webp",
+  ])("rejects %s", async (name) => {
+    const reply = await route("GET", `/media/thumbs/${name}`, "", roots);
+    expect([400, 404]).toContain(reply.status);
+  });
+
+  it("serves a placeholder at /", async () => {
+    const reply = await route("GET", "/", "", roots);
+    expect(reply.status).toBe(200);
+    expect(reply.type).toContain("text/html");
+  });
+});
+
+describe("listener", () => {
+  it("refuses a foreign Host and a non-JSON POST", async () => {
+    const server = createUploader(roots);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const status = (method: string, headers: Record<string, string>) =>
+      new Promise<number>((done, reject) => {
+        request({ host: "127.0.0.1", port, method, path: "/api/assign", headers }, (res) => {
+          res.resume();
+          done(res.statusCode!);
+        })
+          .on("error", reject)
+          .end(method === "POST" ? "{}" : undefined);
+      });
+    try {
+      expect(await status("GET", { host: "evil.example" })).toBe(403);
+      expect(await status("POST", { "content-type": "text/plain" })).toBe(415);
+      expect(await status("POST", { "content-type": "application/json" })).toBe(400);
+    } finally {
+      server.close();
+    }
+  });
+});
