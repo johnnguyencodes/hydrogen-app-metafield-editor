@@ -15,6 +15,8 @@ export type LocalEntity = {
   type: string;
   handle: string;
   canonical: (lookup: GidLookup) => Canonical;
+  /** Photos only: what to upload when the photo has no file in Shopify. */
+  image?: { source: string; alt: string };
 };
 
 export type LocalContent = {
@@ -49,6 +51,7 @@ export function loadContent(root?: string): LocalContent {
       type: "photo",
       handle: p.handle,
       canonical: (l: GidLookup) => photoMapper.toCanonical(p, l),
+      image: { source: p.source, alt: p.alt },
     })),
     ...gear.map((g) => ({
       type: g.type,

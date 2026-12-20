@@ -148,11 +148,15 @@ export function metaobjectCanonical(
 
 /**
  * GidLookup over the sync state. "photo-file:<handle>" answers with the uploaded
- * image's file GID, which lives on the photo's state entry.
+ * image's file GID, which lives on the photo's state entry. A file not yet seen
+ * READY (no url) is not answered.
  */
 export function stateLookup(state: SyncState): GidLookup {
-  return (key) =>
-    key.startsWith("photo-file:")
-      ? state.entities[`photo:${key.slice("photo-file:".length)}`]?.file?.id
-      : state.entities[key]?.gid;
+  return (key) => {
+    if (!key.startsWith("photo-file:")) {
+      return state.entities[key]?.gid || undefined; // "": only the file is uploaded
+    }
+    const file = state.entities[`photo:${key.slice("photo-file:".length)}`]?.file;
+    return file?.url ? file.id : undefined;
+  };
 }
