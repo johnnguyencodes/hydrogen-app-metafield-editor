@@ -46,7 +46,10 @@ beforeEach(async () => {
   await mkdir(join(dir, "media", "done"), { recursive: true });
   const image = sharp({ create: { width: 960, height: 640, channels: 3, background: "#369" } });
   for (const name of ["a", "b", "c"]) {
-    await image.clone().webp().toFile(join(dir, "media", "ready", `${name}.webp`));
+    await image
+      .clone()
+      .webp()
+      .toFile(join(dir, "media", "ready", `${name}.webp`));
   }
   await image
     .clone()
@@ -70,10 +73,9 @@ const post = async (body: unknown) => {
 };
 
 const photography = {
-  files: ["a.webp", "b.webp", "c.webp"],
+  files: [{ file: "a.webp", alt: 'Fog: "ridge" #1' }, { file: "b.webp" }, { file: "c.webp" }],
   kind: "photography",
   date: "2025-08-22",
-  alt: 'Fog: "ridge" #1',
   camera: "f2",
   lens: "nikkor",
   film: "gold",
@@ -95,13 +97,16 @@ describe("GET /api/inbox and /api/options", () => {
   });
 
   it("leaves out assigned files", async () => {
-    await post({ ...photography, files: ["b.webp"] });
+    await post({ ...photography, files: [{ file: "b.webp" }] });
     const files = (await get("/api/inbox")).data.files;
     expect(files.map((f: { file: string }) => f.file)).toEqual(["a.webp", "c.webp"]);
   });
 
   it("returns plants, journal dates and gear by type", async () => {
-    await put("content/plants/fern/journal/2025-01-02.md", "---\ndate: 2025-01-02\ntitle: T\n---\n");
+    await put(
+      "content/plants/fern/journal/2025-01-02.md",
+      "---\ndate: 2025-01-02\ntitle: T\n---\n",
+    );
     expect((await get("/api/options")).data).toEqual({
       plants: [{ handle: "fern", journalDates: ["2025-01-02"] }],
       gear: { camerabody: ["f2"], lens: ["nikkor"], filmstock: ["gold"], filmformat: ["full"] },
@@ -132,12 +137,33 @@ describe("POST /api/assign", () => {
     expect(photos()).toHaveLength(3);
   });
 
+  it("gives each photo its own alt", async () => {
+    const { status } = await post({
+      ...photography,
+      files: [
+        { file: "a.webp", alt: "first" },
+        { file: "b.webp", alt: "second" },
+        { file: "c.webp" },
+      ],
+    });
+    expect(status).toBe(200);
+    expect(photos().map((p) => p.alt)).toEqual(["first", "second", ""]);
+  });
+
   it.each([
     ["a missing format", { format: undefined }, "a.webp: format: required"],
     ["an unknown gear handle", { lens: "nope" }, 'a.webp: lens: unknown lens "nope"'],
     ["a gear handle of the wrong type", { camera: "gold" }, 'camera: unknown camerabody "gold"'],
-    ["one bad file", { files: ["a.webp", "../x.webp"] }, "../x.webp: not a file in media/ready"],
-    ["a repeated file", { files: ["a.webp", "a.webp"] }, "a.webp: listed twice"],
+    [
+      "one bad file",
+      { files: [{ file: "a.webp" }, { file: "../x.webp" }] },
+      "../x.webp: not a file in media/ready",
+    ],
+    [
+      "a repeated file",
+      { files: [{ file: "a.webp" }, { file: "a.webp" }] },
+      "a.webp: listed twice",
+    ],
     ["a bad date", { date: "2025-02-30" }, "date: is not a real date"],
   ])("returns 400 and writes nothing for %s", async (_name, change, message) => {
     const { status, data } = await post({ ...photography, ...change });
@@ -155,7 +181,11 @@ describe("POST /api/assign", () => {
   });
 
   it("appends to the carousel and keeps the rest of the file", async () => {
-    const { status, data } = await post({ ...plant, files: ["a.webp", "b.webp"], placement: "carousel" });
+    const { status, data } = await post({
+      ...plant,
+      files: [{ file: "a.webp" }, { file: "b.webp" }],
+      placement: "carousel",
+    });
     expect(status).toBe(200);
     expect(plants()[0].carousel).toEqual(data.handles);
     expect(await readFile(join(dir, "content/plants/fern/index.md"), "utf8")).toBe(
@@ -165,8 +195,8 @@ describe("POST /api/assign", () => {
 
   it("creates a journal entry, then appends to it", async () => {
     const journal = { ...plant, placement: "journal", entryDate: "2025-08-24" };
-    await post({ ...journal, files: ["a.webp"], title: "New: growth" });
-    await post({ ...journal, files: ["b.webp"] });
+    await post({ ...journal, files: [{ file: "a.webp" }], title: "New: growth" });
+    await post({ ...journal, files: [{ file: "b.webp" }] });
     expect(plants()[0].journal).toMatchObject([
       {
         date: "2025-08-24",
@@ -177,10 +207,21 @@ describe("POST /api/assign", () => {
   });
 
   it("appends to a suffixed entry when it is the only one for that date", async () => {
-    await put("content/plants/fern/journal/2025-08-24-2.md", "---\ndate: 2025-08-24\ntitle: T\n---\nText\n");
-    await post({ ...plant, files: ["a.webp"], placement: "journal", entryDate: "2025-08-24" });
+    await put(
+      "content/plants/fern/journal/2025-08-24-2.md",
+      "---\ndate: 2025-08-24\ntitle: T\n---\nText\n",
+    );
+    await post({
+      ...plant,
+      files: [{ file: "a.webp" }],
+      placement: "journal",
+      entryDate: "2025-08-24",
+    });
     expect(await readdir(join(dir, "content/plants/fern/journal"))).toEqual(["2025-08-24-2.md"]);
-    expect(plants()[0].journal[0]).toMatchObject({ photos: ["photo-2025-08-24-001"], body: "Text\n" });
+    expect(plants()[0].journal[0]).toMatchObject({
+      photos: ["photo-2025-08-24-001"],
+      body: "Text\n",
+    });
   });
 
   it.each([
@@ -188,7 +229,7 @@ describe("POST /api/assign", () => {
     ["a journal without entryDate", { placement: "journal" }, "entryDate: required"],
     ["gear on a plant photo", { placement: "carousel", camera: "f2" }, "camera"],
   ])("returns 400 for %s", async (_name, change, message) => {
-    const { status, data } = await post({ ...plant, files: ["a.webp"], ...change });
+    const { status, data } = await post({ ...plant, files: [{ file: "a.webp" }], ...change });
     expect(status).toBe(400);
     expect(data.errors.join("\n")).toContain(message);
     expect(photos()).toEqual([]);
@@ -220,10 +261,11 @@ describe("thumbnails and index", () => {
     expect([400, 404]).toContain(reply.status);
   });
 
-  it("serves a placeholder at /", async () => {
+  it("serves the uploader page at /", async () => {
     const reply = await route("GET", "/", "", roots);
     expect(reply.status).toBe(200);
     expect(reply.type).toContain("text/html");
+    expect(String(reply.body)).toContain("/api/assign");
   });
 });
 

@@ -13,7 +13,7 @@ import { readExifSuggestions } from "../media/prepare";
 import { assign, AssignError, isReadyFile, sourceOf, type Roots } from "./assign";
 
 export const HOST = "127.0.0.1";
-export const PORT = 4321;
+export const PORT = Number(process.env.UPLOADER_PORT) || 4321;
 
 const INDEX_HTML = fileURLToPath(new URL("./public/index.html", import.meta.url));
 const MAX_BODY = 1024 * 1024;
@@ -165,8 +165,7 @@ export function createUploader(roots: Roots): Server {
 }
 
 const isDirectRun =
-  process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectRun) {
   const server = createUploader({ contentRoot: DEFAULT_CONTENT_ROOT, mediaDir: "media" });

@@ -34,9 +34,10 @@ export function isReadyFile(mediaDir: string, name: string): boolean {
 export const sourceOf = (name: string): string => `media/ready/${name}`;
 
 const common = {
-  files: z.array(z.string()).min(1, "select at least one file"),
+  files: z
+    .array(z.strictObject({ file: z.string(), alt: z.string().default("") }))
+    .min(1, "select at least one file"),
   date: dateSchema,
-  alt: z.string().default(""),
 };
 
 const bodySchema = z.discriminatedUnion("kind", [
@@ -100,7 +101,16 @@ function writeAll(root: string, changes: Change[]): void {
  */
 export function assign(input: unknown, { contentRoot, mediaDir }: Roots): AssignResult {
   const rawFiles = (input as { files?: unknown } | null)?.files;
-  const named = Array.isArray(rawFiles) ? rawFiles.filter((f) => typeof f === "string") : [];
+  const named = Array.isArray(rawFiles)
+    ? rawFiles
+        .filter(
+          (f) =>
+            f !== null &&
+            typeof f === "object" &&
+            typeof (f as { file?: unknown }).file === "string",
+        )
+        .map((f) => (f as { file: string }).file)
+    : [];
 
   const parsed = bodySchema.safeParse(input);
   if (!parsed.success) {
@@ -115,13 +125,15 @@ export function assign(input: unknown, { contentRoot, mediaDir }: Roots): Assign
     );
   }
   const body = parsed.data;
+  const fileNames = body.files.map((entry) => entry.file);
 
   const photos = loadPhotos(contentRoot);
   const assigned = new Set(photos.map((p) => p.source));
   const errors: string[] = [];
 
-  body.files.forEach((file, index) => {
-    if (body.files.indexOf(file) !== index) errors.push(`${file}: listed twice`);
+  body.files.forEach(({ file }, index) => {
+    if (body.files.findIndex((entry) => entry.file === file) !== index)
+      errors.push(`${file}: listed twice`);
     else if (!isReadyFile(mediaDir, file)) errors.push(`${file}: not a file in media/ready`);
     else if (assigned.has(sourceOf(file))) errors.push(`${file}: already assigned`);
   });
@@ -161,12 +173,12 @@ export function assign(input: unknown, { contentRoot, mediaDir }: Roots): Assign
     }
   }
 
-  errors.push(...forEachFile(body.files, shared));
+  errors.push(...forEachFile(fileNames, shared));
   if (errors.length > 0) throw new AssignError(errors);
 
   const used = new Set(photos.map((p) => p.handle));
   const handles: string[] = [];
-  const changes: Change[] = body.files.map((file) => {
+  const changes: Change[] = body.files.map((entry) => {
     const handle = nextPhotoHandle(body.date, used);
     used.add(handle);
     handles.push(handle);
@@ -175,7 +187,14 @@ export function assign(input: unknown, { contentRoot, mediaDir }: Roots): Assign
         ? { camera: body.camera, lens: body.lens, film: body.film, format: body.format }
         : { plant: body.plant };
     const frontmatter = stringify(
-      { handle, kind: body.kind, date: body.date, source: sourceOf(file), alt: body.alt, ...fields },
+      {
+        handle,
+        kind: body.kind,
+        date: body.date,
+        source: sourceOf(entry.file),
+        alt: entry.alt,
+        ...fields,
+      },
       { lineWidth: 0 },
     );
     return {
@@ -194,7 +213,7 @@ export function assign(input: unknown, { contentRoot, mediaDir }: Roots): Assign
       try {
         text = appendToList(previous, key, handles);
       } catch (err) {
-        throw new AssignError(forEachFile(body.files, [`${file}: ${(err as Error).message}`]));
+        throw new AssignError(forEachFile(fileNames, [`${file}: ${(err as Error).message}`]));
       }
     }
     changes.push({ file, text, previous });
