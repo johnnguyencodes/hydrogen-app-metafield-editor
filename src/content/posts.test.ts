@@ -79,4 +79,14 @@ describe("loadPosts", () => {
       loadPosts(new Set(), "src/content/__fixtures__/posts-bad-both"),
     ).toThrow(/title:[\s\S]*body: unknown photo handle "photo-nope"/);
   });
+
+  it("defaults draft to false and reads draft: true", () => {
+    const valid = loadPosts(
+      new Set(["photo-2025-11-13-001", "photo-2025-11-13-013", "photo-2025-11-13-002", "photo-2025-08-22-014", "photo-2025-08-22-016"]),
+      "src/content/__fixtures__/posts-valid",
+    );
+    expect(valid[0].draft).toBe(false);
+    const draft = loadPosts(new Set(["photo-2025-08-22-038"]), "src/content/__fixtures__/posts-draft");
+    expect(draft[0].draft).toBe(true);
+  });
 });

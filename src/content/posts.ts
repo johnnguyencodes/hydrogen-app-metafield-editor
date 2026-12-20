@@ -24,6 +24,7 @@ const frontmatterSchema = z.strictObject({
     .array(z.string().refine((s) => s.startsWith("/"), 'must start with "/"'))
     .default([]),
   seo_description: z.string().optional(),
+  draft: z.boolean().default(false),
 });
 
 export type Block =
@@ -43,6 +44,8 @@ export type Post = {
   tags: string[];
   redirect_from: string[];
   seo_description?: string;
+  /** Hidden until false. The push/mapper must honor this (e.g. metaobject status DRAFT). */
+  draft: boolean;
   body: string;
   blocks: Block[];
   photos: string[];
@@ -203,6 +206,7 @@ export function loadPosts(
       tags: meta.tags,
       redirect_from: meta.redirect_from,
       seo_description: meta.seo_description,
+      draft: meta.draft,
       body: fm.body,
       blocks,
       photos: [...new Set([meta.hero, ...blockHandles])],
