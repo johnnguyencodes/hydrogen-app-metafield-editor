@@ -32,11 +32,25 @@ describe("content/posts", () => {
 
   it("parses every migrated post", () => {
     expect(posts.map((p) => p.slug)).toEqual([
+      "fertilizer-and-watering",
       "first-d850-pictures",
       "first-landscapes",
       "first-two-rolls",
       "javascript-for-beginners",
+      "knowledge-center",
+      "plant-shelf-setup-and-care",
+      "recommended-sellers",
+      "soil",
     ]);
+  });
+
+  it("keeps plant posts as drafts at their existing URL slug, with no redirect", () => {
+    const plants = posts.filter((p) => p.section === "plants");
+    expect(plants).toHaveLength(5);
+    for (const p of plants) {
+      expect(p.draft).toBe(true);
+      expect(p.redirect_from).toEqual([]);
+    }
   });
 
   it("keeps the 2025-08-22 post as a hidden draft with all 13 groups", () => {
