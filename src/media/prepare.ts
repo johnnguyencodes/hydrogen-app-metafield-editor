@@ -50,7 +50,7 @@ function asString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-async function readExifSuggestions(path: string): Promise<ExifSuggestions> {
+export async function readExifSuggestions(path: string): Promise<ExifSuggestions> {
   try {
     const raw = await exifr.parse(path, { reviveValues: false });
     if (!raw || typeof raw !== "object") return {};
