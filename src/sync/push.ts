@@ -1,7 +1,11 @@
 // The push engine: content files -> Shopify. Preview unless --apply.
 import { stat } from "node:fs/promises";
 import { join, normalize } from "node:path";
-import { uploadImage } from "../media/upload";
+import {
+  createImageFile,
+  DeadFileError,
+  waitForImage,
+} from "../media/upload";
 import type { Canonical, GidLookup } from "../mappers/shared";
 import { stateLookup } from "../mappers/shared";
 import { comparable, diffLines, selectKey } from "./diff";
@@ -37,6 +41,8 @@ export type PushOptions = {
   statePath?: string;
   /** What a photo's `source` is relative to. */
   mediaRoot?: string;
+  /** How long to wait for Shopify to process an upload. */
+  uploadTiming?: { pollIntervalMs?: number; timeoutMs?: number };
 };
 
 function removedKeys(local: Canonical, remote: Canonical | undefined): string[] {
@@ -83,11 +89,14 @@ type Upload = {
   handle: string;
   path: string;
   alt: string;
+  /** Created by an earlier run that never saw it READY. */
+  fileId?: string;
 };
 
 /**
- * Uploads each photo's file and records it at once, so a later failure never
- * uploads it again. One failed upload does not stop the others.
+ * Uploads each photo's file, recording its GID as soon as it exists, so a later
+ * failure or timeout never uploads it again. One failed upload does not stop the
+ * others.
  */
 export async function uploadPendingFiles(
   uploads: Upload[],
@@ -95,20 +104,41 @@ export async function uploadPendingFiles(
   state: SyncState,
   record: (key: string, entry: EntityState) => Promise<void>,
   log: (line: string) => void,
+  timing: PushOptions["uploadTiming"],
 ): Promise<void> {
   const failed: string[] = [];
-  for (const { key, handle, path, alt } of uploads) {
-    let file: EntityState["file"];
+  for (const { key, handle, path, alt, fileId } of uploads) {
+    const filename = `${handle}.webp`;
+    // A photo that is not in Shopify yet gets an entry with no GID.
+    const save = (file: EntityState["file"]) => {
+      const entry = state.entities[key] ?? { gid: "", localHash: "", remoteHash: "" };
+      return record(key, { ...entry, file });
+    };
+    const create = async () => {
+      const id = await createImageFile(request, { path, filename, alt });
+      await save({ id });
+      return waitForImage(request, id, filename, timing);
+    };
+    const resume = async (id: string) => {
+      try {
+        return await waitForImage(request, id, filename, {
+          ...timing,
+          missingIsDead: true,
+        });
+      } catch (err) {
+        if (!(err instanceof DeadFileError)) throw err;
+        log(`${(err as Error).message}; uploading again`);
+        await save(undefined);
+        return create();
+      }
+    };
     try {
-      file = await uploadImage(request, { path, filename: `${handle}.webp`, alt });
+      await save(await (fileId ? resume(fileId) : create()));
     } catch (err) {
       failed.push(key);
       log(`upload failed ${key} (${path}): ${(err as Error).message}`);
       continue;
     }
-    // A photo that is not in Shopify yet gets an entry with no GID.
-    const entry = state.entities[key] ?? { gid: "", localHash: "", remoteHash: "" };
-    await record(key, { ...entry, file });
     log(`uploaded ${key}`);
   }
   if (failed.length > 0) {
@@ -119,7 +149,12 @@ export async function uploadPendingFiles(
 }
 
 /** Why this file cannot be uploaded, if it cannot. */
-async function fileProblem({ handle, path }: Upload): Promise<string | undefined> {
+async function fileProblem({
+  handle,
+  path,
+  fileId,
+}: Upload): Promise<string | undefined> {
+  if (fileId) return undefined; // only read again if that file turns out dead
   if (!path.endsWith(".webp")) return `${handle}: not a .webp file: ${path}`;
   const found = await stat(path).catch(() => undefined);
   if (!found?.isFile()) return `${handle}: image file not found: ${path}`;
@@ -205,13 +240,15 @@ export async function runPush(
   const uploadFor = (key: string): Upload | undefined => {
     const image = locals.get(key)?.image;
     if (!image || !normalize(image.source).startsWith("media/ready/")) return undefined;
-    if (state.entities[key]?.file) return undefined;
+    const file = state.entities[key]?.file;
+    if (file?.url) return undefined;
     if (remote.get(key)?.canonical.fields.image !== undefined) return undefined;
     return {
       key,
       handle: key.slice("photo:".length),
       path: join(options.mediaRoot ?? ".", image.source),
       alt: image.alt,
+      fileId: file?.id,
     };
   };
   const lookup: GidLookup = (key) => {
@@ -274,9 +311,13 @@ export async function runPush(
   const uploads = writes.flatMap((item) => uploadFor(item.key) ?? []);
 
   if (!apply) {
-    if (uploads.length > 0) {
-      log(`\nwould upload ${uploads.length} image(s):`);
-      for (const { handle, path } of uploads) {
+    const fresh = uploads.filter((u) => !u.fileId);
+    for (const { handle, fileId } of uploads.filter((u) => u.fileId)) {
+      log(`would check the earlier upload of ${handle} (${fileId})`);
+    }
+    if (fresh.length > 0) {
+      log(`\nwould upload ${fresh.length} image(s):`);
+      for (const { handle, path } of fresh) {
         const { size } = await stat(path);
         log(`  ${handle}  ${path} (${Math.ceil(size / 1024)} KB)`);
       }
@@ -291,7 +332,14 @@ export async function runPush(
     return { errors };
   }
 
-  await uploadPendingFiles(uploads, request, state, record, log);
+  await uploadPendingFiles(
+    uploads,
+    request,
+    state,
+    record,
+    log,
+    options.uploadTiming,
+  );
 
   // An entity that points at something created later (a photo and its new
   // lens) is written without that field, then written again at the end.

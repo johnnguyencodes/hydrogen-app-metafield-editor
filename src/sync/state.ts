@@ -6,7 +6,8 @@ export type EntityState = {
   gid: string;
   localHash: string;
   remoteHash: string;
-  file?: { id: string; url: string; width: number; height: number };
+  /** No url yet: the file was created but has not been seen READY. */
+  file?: { id: string; url?: string; width?: number; height?: number };
 };
 
 export type SyncState = { version: 1; entities: Record<string, EntityState> };

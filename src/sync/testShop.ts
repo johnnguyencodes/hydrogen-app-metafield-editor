@@ -23,6 +23,7 @@ export function fakeShopify() {
   const mutations: { name: string; variables: any }[] = [];
   let nextId = 1;
   let failOn = 0;
+  let fileStatus: string | null = "READY"; // null: the file is gone
   const files = new Map<string, string>(); // file GID -> alt
 
   const metaNode = (m: Meta) => ({
@@ -127,9 +128,10 @@ export function fakeShopify() {
         return { fileCreate: { files: [{ id }], userErrors: [] } };
       }
       case "pushFileNode":
+        if (fileStatus === null) return { node: null };
         return {
           node: {
-            fileStatus: "READY",
+            fileStatus,
             fileErrors: [],
             image: { url: "https://cdn.test/x.webp", width: 10, height: 20 },
           },
@@ -145,6 +147,7 @@ export function fakeShopify() {
     products,
     mutations,
     files,
+    setFileStatus: (status: string | null) => (fileStatus = status),
     failOnMutation: (n: number) => (failOn = n),
     addProduct(handle: string) {
       products.push({

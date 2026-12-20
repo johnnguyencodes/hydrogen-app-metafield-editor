@@ -27,13 +27,25 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+type Timing = { pollIntervalMs?: number; timeoutMs?: number };
+
+/** Shopify says this file will never be usable: it FAILED, or it is gone. */
+export class DeadFileError extends Error {}
+
 export async function uploadImage(
   client: Request,
   input: { path: string; filename: string; alt: string },
-  options?: { pollIntervalMs?: number; timeoutMs?: number },
+  options?: Timing,
 ): Promise<UploadedFile> {
-  const pollIntervalMs = options?.pollIntervalMs ?? 1000;
-  const timeoutMs = options?.timeoutMs ?? 60000;
+  const id = await createImageFile(client, input);
+  return waitForImage(client, id, input.filename, options);
+}
+
+/** Uploads the bytes and creates the file. Returns its GID before it is READY. */
+export async function createImageFile(
+  client: Request,
+  input: { path: string; filename: string; alt: string },
+): Promise<string> {
   const { filename } = input;
 
   const bytes = await readFile(input.path);
@@ -108,6 +120,22 @@ export async function uploadImage(
   const file = created.fileCreate.files[0];
   if (!file) throw new Error(`fileCreate ${filename} returned no file`);
 
+  return file.id;
+}
+
+/**
+ * Polls a created file until it is READY. `missingIsDead`: a file created in an
+ * earlier run that no longer resolves was deleted; a brand new one may just not
+ * resolve yet.
+ */
+export async function waitForImage(
+  client: Request,
+  id: string,
+  filename: string,
+  options?: Timing & { missingIsDead?: boolean },
+): Promise<UploadedFile> {
+  const pollIntervalMs = options?.pollIntervalMs ?? 1000;
+  const timeoutMs = options?.timeoutMs ?? 60000;
   const startedAt = Date.now();
   for (;;) {
     const polled = await client<{ node: MediaImageNode | null }>(
@@ -120,12 +148,12 @@ export async function uploadImage(
           }
         }
       }`,
-      { id: file.id },
+      { id },
     );
     const node = polled.node;
     if (node?.fileStatus === "READY" && node.image) {
       return {
-        id: file.id,
+        id,
         url: node.image.url,
         width: node.image.width,
         height: node.image.height,
@@ -133,13 +161,16 @@ export async function uploadImage(
     }
     if (node?.fileStatus === "FAILED") {
       const messages = (node.fileErrors ?? []).map((e) => e.message);
-      throw new Error(
+      throw new DeadFileError(
         `Upload of ${filename} failed on Shopify: ${messages.join("; ")}`,
       );
     }
+    if (!node && options?.missingIsDead) {
+      throw new DeadFileError(`${filename}: file ${id} is not in Shopify`);
+    }
     if (Date.now() - startedAt >= timeoutMs) {
       throw new Error(
-        `Timed out after ${timeoutMs}ms waiting for ${filename} (id ${file.id})`,
+        `Timed out after ${timeoutMs}ms waiting for ${filename} (id ${id})`,
       );
     }
     await sleep(pollIntervalMs);

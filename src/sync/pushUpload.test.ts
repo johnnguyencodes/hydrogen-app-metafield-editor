@@ -129,6 +129,56 @@ describe("push image upload", () => {
     expect(imageOf(A)).toBe(entry.file!.id);
   });
 
+  const quick = { uploadTiming: { pollIntervalMs: 1, timeoutMs: 5 } };
+
+  async function timedOut(): Promise<string> {
+    await photoWithFile(A);
+    shop.setFileStatus("PROCESSING");
+    await expect(push({ apply: true, ...quick })).rejects.toThrow(`photo:${A}`);
+    const { file, gid } = (await state())[`photo:${A}`];
+    expect(gid).toBe("");
+    expect(file).toEqual({ id: file!.id });
+    expect(count("pushUpsert")).toBe(0);
+    return file!.id;
+  }
+
+  it("polls the same file after a timeout and uploads nothing new", async () => {
+    const id = await timedOut();
+    const preview = await push();
+    expect(preview.out).toContain(`would check the earlier upload of ${A} (${id})`);
+    expect(preview.out).not.toContain("would upload");
+
+    // Still processing: it keeps the id.
+    await expect(push({ apply: true, ...quick })).rejects.toThrow(`photo:${A}`);
+    expect((await state())[`photo:${A}`].file).toEqual({ id });
+
+    shop.setFileStatus("READY");
+    await rm(join(dir, "media/ready", `${A}.webp`)); // not needed to poll
+    await push({ apply: true, ...quick });
+    expect(count("pushFileCreate")).toBe(1);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect((await state())[`photo:${A}`].file?.url).toBeDefined();
+    expect(imageOf(A)).toBe(id);
+  });
+
+  for (const [name, status] of [["FAILED", "FAILED"], ["gone", null]] as const) {
+    it(`uploads once more when the earlier file is ${name}`, async () => {
+      const dead = await timedOut();
+      shop.setFileStatus(status);
+      const request: typeof shop.request = async (query, variables) => {
+        // The replacement file is fine.
+        if (query.includes("pushFileCreate")) shop.setFileStatus("READY");
+        return shop.request(query, variables);
+      };
+      await runPush({ ...options, apply: true, ...quick }, request, () => {});
+      expect(count("pushFileCreate")).toBe(2);
+      expect(upload).toHaveBeenCalledTimes(2);
+      const { file } = (await state())[`photo:${A}`];
+      expect(file!.id).not.toBe(dead);
+      expect(imageOf(A)).toBe(file!.id);
+    });
+  }
+
   it("ignores a file-only entry whose content file is gone", async () => {
     await photoWithFile(A);
     shop.failOnMutation(3);
