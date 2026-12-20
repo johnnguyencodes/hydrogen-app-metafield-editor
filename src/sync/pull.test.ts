@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as gearMapper from "../mappers/gear";
 import { parsePullArgs, runPull } from "./pull";
 import { runPush, type PushOptions } from "./push";
-import { canonicalHash, loadState, saveState } from "./state";
+import { canonicalHash, loadState, REMOTE_ONLY, saveState } from "./state";
 import { fakeShopify } from "./testShop";
 
 let dir: string;
@@ -44,7 +44,7 @@ const gear = (handle: string, extra = "", type = "lens") =>
     `handle: ${handle}\ntype: ${type}\ndisplay_name: ${handle}\ndate: 2025-01-01\n${extra}`,
   );
 
-async function pull(extra: { accept?: string } = {}) {
+async function pull(extra: { accept?: string; keepLocal?: boolean } = {}) {
   const lines: string[] = [];
   await runPull({ ...options, ...extra }, shop.request, (l) => lines.push(l));
   return lines.join("\n");
@@ -106,6 +106,7 @@ describe("pull", () => {
     await twoLensesInShopify();
     fieldsOf("a").set("summary", "admin a");
     fieldsOf("b").set("summary", "admin b");
+    await gear("a", "summary: admin a");
     const before = await loadState(options.statePath);
     const out = await pull({ accept: "a" });
     expect(out).toContain("accepted lens:a");
@@ -125,6 +126,8 @@ describe("pull", () => {
     await twoLensesInShopify();
     fieldsOf("a").set("summary", "admin a");
     fieldsOf("b").set("summary", "admin b");
+    await gear("a", "summary: admin a");
+    await gear("b", "summary: admin b");
     const out = await pull({ accept: "all" });
     expect(out).toContain("accepted lens:a");
     expect(out).toContain("accepted lens:b");
@@ -175,8 +178,86 @@ describe("pull", () => {
     await expect(pull({ accept: "shared" })).rejects.toThrow(/ambiguous/);
   });
 
+  /** What the next push would do with each lens, from its preview. */
+  async function plan() {
+    const lines: string[] = [];
+    await runPush(options, shop.request, (l) => lines.push(l));
+    return lines.join("\n");
+  }
+
+  it("a matching file sets both hashes, so push then skips it", async () => {
+    await twoLensesInShopify();
+    fieldsOf("a").set("summary", "admin a");
+    await gear("a", "summary: admin a");
+    const before = (await loadState(options.statePath)).entities["lens:a"];
+    await pull({ accept: "a" });
+    const after = (await loadState(options.statePath)).entities["lens:a"];
+    expect(after.remoteHash).toBe(remoteHashOf("a"));
+    expect(after.localHash).not.toBe(before.localHash);
+    expect(await plan()).toMatch(/skip +a\n/);
+  });
+
+  it("a differing file is refused with the diff and state is unchanged", async () => {
+    await twoLensesInShopify();
+    fieldsOf("a").set("summary", "admin a");
+    const before = await readFile(options.statePath!, "utf8");
+    const out = await pull({ accept: "a" });
+    expect(out).toContain("refused lens:a");
+    expect(out).toContain("--accept lens:a --keep-local");
+    expect(out).toContain('summary: your file "one" | Shopify now "admin a"');
+    expect(await readFile(options.statePath!, "utf8")).toBe(before);
+  });
+
+  it("--keep-local accepts a differing file, so push then updates it", async () => {
+    await twoLensesInShopify();
+    fieldsOf("a").set("summary", "admin a");
+    const out = await pull({ accept: "a", keepLocal: true });
+    expect(out).toContain("accepted lens:a");
+    expect(await plan()).toMatch(/update +a\n/);
+  });
+
+  it("accept all applies the rule per entity and summarises", async () => {
+    await twoLensesInShopify();
+    fieldsOf("a").set("summary", "admin a");
+    fieldsOf("b").set("summary", "admin b");
+    await gear("a", "summary: admin a");
+    const out = await pull({ accept: "all" });
+    expect(out).toContain("accepted lens:a");
+    expect(out).toContain("refused lens:b");
+    expect(out).toContain("1 accepted, 1 refused");
+  });
+
+  it("a removed file needs --keep-local, so admin edits are not armed for delete", async () => {
+    await twoLensesInShopify();
+    fieldsOf("a").set("summary", "admin a");
+    await rm(join(dir, "content", "gear", "a.md"));
+    expect(await pull({ accept: "a" })).toContain("refused lens:a");
+    expect(await pull({ accept: "a", keepLocal: true })).toContain(
+      "accepted lens:a",
+    );
+    expect(await plan()).toMatch(/orphan +a:/);
+  });
+
+  it("an adopted entry with no file is accepted and stays remote-only", async () => {
+    await twoLensesInShopify();
+    const state = await loadState(options.statePath);
+    state.entities["lens:a"].localHash = REMOTE_ONLY;
+    await saveState(state, options.statePath);
+    await rm(join(dir, "content", "gear", "a.md"));
+    fieldsOf("a").set("summary", "admin a");
+    await pull({ accept: "a", keepLocal: true });
+    const after = (await loadState(options.statePath)).entities["lens:a"];
+    expect(after.localHash).toBe(REMOTE_ONLY);
+    expect(after.remoteHash).toBe(remoteHashOf("a"));
+  });
+
   it("parsePullArgs parses --accept and rejects bad arguments", () => {
     expect(parsePullArgs(["--accept", "x"])).toEqual({ accept: "x" });
+    expect(parsePullArgs(["--accept", "x", "--keep-local"])).toEqual({
+      accept: "x",
+      keepLocal: true,
+    });
+    expect(() => parsePullArgs(["--keep-local"])).toThrow(/only works with/);
     expect(() => parsePullArgs(["--accept"])).toThrow(/needs a handle/);
     expect(() => parsePullArgs(["--accept", "--force"])).toThrow(
       /needs a handle/,
