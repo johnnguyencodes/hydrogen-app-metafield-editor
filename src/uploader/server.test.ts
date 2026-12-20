@@ -261,10 +261,11 @@ describe("thumbnails and index", () => {
     expect([400, 404]).toContain(reply.status);
   });
 
-  it("serves a placeholder at /", async () => {
+  it("serves the uploader page at /", async () => {
     const reply = await route("GET", "/", "", roots);
     expect(reply.status).toBe(200);
     expect(reply.type).toContain("text/html");
+    expect(String(reply.body)).toContain("/api/assign");
   });
 });
 

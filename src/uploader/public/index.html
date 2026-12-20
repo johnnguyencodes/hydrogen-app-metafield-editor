@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uploader</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #1a1a1a; background: #f5f5f5; }
+:focus-visible { outline: 2px solid #0b6bcb; outline-offset: 2px; }
+.wrap { display: flex; align-items: flex-start; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
+main { flex: 1; min-width: 0; }
+h1 { font-size: 18px; margin: 0 0 12px; }
+.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+button { font: inherit; padding: 6px 10px; border: 1px solid #999; border-radius: 6px; background: #fff; cursor: pointer; }
+button:hover:not(:disabled) { background: #eee; }
+button:disabled { opacity: .5; cursor: default; }
+.count { margin-left: auto; color: #555; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.card { background: #fff; border: 2px solid #ddd; border-radius: 8px; padding: 8px; min-width: 0; }
+.card.selected { border-color: #0b6bcb; background: #eef6ff; }
+.card img { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 4px; cursor: pointer; background: #eee; }
+.fileLabel { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; word-break: break-all; }
+.fileLabel input { flex: 0 0 auto; }
+.altWrap { margin-top: 6px; }
+.altWrap label { display: block; font-size: 12px; color: #444; margin-bottom: 2px; }
+.altWrap input { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; }
+.cardErr { color: #b00020; font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
+.empty { color: #555; padding: 24px 0; }
+aside { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 14px; }
+fieldset { border: 1px solid #ddd; border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; min-width: 0; }
+legend { font-size: 12px; padding: 0 4px; }
+.field { margin-bottom: 8px; }
+.field label { display: block; font-size: 12px; color: #444; margin-bottom: 2px; }
+select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+.radios { display: flex; gap: 12px; flex-wrap: wrap; }
+.radios label { display: flex; gap: 4px; align-items: center; }
+#save { width: 100%; font-weight: 600; background: #0b6bcb; color: #fff; border-color: #0b6bcb; }
+#save:hover:not(:disabled) { background: #095aa8; }
+#panelMsg { margin-top: 10px; color: #b00020; white-space: pre-wrap; }
+#successMsg { margin-top: 10px; color: #1a7f37; }
+#successMsg ul { margin: 4px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<main>
+  <h1>Unassigned photos</h1>
+  <div class="toolbar">
+    <button id="selectAll" type="button">Select all</button>
+    <button id="clearSel" type="button">Clear selection</button>
+    <span class="count" id="count">0 selected</span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="empty" id="empty" hidden>No unassigned photos in media/ready.</p>
+</main>
+<aside>
+  <form id="form" autocomplete="off">
+    <div class="field">
+      <label for="date">Date</label>
+      <input type="date" id="date" required>
+    </div>
+    <fieldset id="kindFs">
+      <legend>Kind</legend>
+      <div class="radios">
+        <label><input type="radio" name="kind" value="photography" checked> Photography</label>
+        <label><input type="radio" name="kind" value="plant"> Plant</label>
+      </div>
+    </fieldset>
+    <fieldset id="photoFields">
+      <legend>Photography</legend>
+      <div class="field"><label for="camera">Camera</label><select id="camera" required></select></div>
+      <div class="field"><label for="lens">Lens</label><select id="lens" required></select></div>
+      <div class="field"><label for="film">Film</label><select id="film" required></select></div>
+      <div class="field"><label for="format">Format</label><select id="format" required></select></div>
+    </fieldset>
+    <fieldset id="plantFields" hidden disabled>
+      <legend>Plant</legend>
+      <div class="field"><label for="plant">Plant</label><select id="plant" required></select></div>
+      <div class="field">
+        <span class="radios">
+          <label><input type="radio" name="placement" value="carousel" checked> carousel</label>
+          <label><input type="radio" name="placement" value="journal"> journal</label>
+        </span>
+      </div>
+      <div class="field" id="journalBox" hidden>
+        <label for="journalDate">Journal date</label>
+        <select id="journalDate" disabled></select>
+      </div>
+      <div class="field" id="newDateBox" hidden>
+        <label for="newDate">New date</label>
+        <input type="date" id="newDate" disabled>
+      </div>
+    </fieldset>
+    <button id="save" type="submit">Save</button>
+    <div id="panelMsg" role="alert" hidden></div>
+    <div id="successMsg" hidden></div>
+  </form>
+</aside>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const grid = $("grid"), count = $("count"), emptyMsg = $("empty");
+const panelMsg = $("panelMsg"), successMsg = $("successMsg");
+const files = [];
+const selected = new Set();
+const cards = new Map();
+let lastIndex = -1;
+let options = { plants: [], gear: {} };
+
+function cardFor(file) {
+  if (cards.has(file)) return cards.get(file);
+  const card = document.createElement("div");
+  card.className = "card";
+  const img = document.createElement("img");
+  img.src = "/media/thumbs/" + encodeURIComponent(file);
+  img.alt = file;
+  img.loading = "lazy";
+  img.addEventListener("click", (e) => clickCard(file, e.shiftKey));
+  const label = document.createElement("label");
+  label.className = "fileLabel";
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  // The browser flips the box first; render() then sets it from the selection.
+  cb.addEventListener("click", (e) => clickCard(file, e.shiftKey));
+  label.append(cb, document.createTextNode(file));
+  const altWrap = document.createElement("div");
+  altWrap.className = "altWrap";
+  altWrap.hidden = true;
+  const altLabel = document.createElement("label");
+  altLabel.textContent = "Alt text for " + file;
+  const alt = document.createElement("input");
+  alt.type = "text";
+  altLabel.append(alt);
+  altWrap.append(altLabel);
+  const err = document.createElement("div");
+  err.className = "cardErr";
+  card.append(img, label, altWrap, err);
+  grid.append(card);
+  const rec = { file, card, cb, altWrap, alt, err, index: files.push(file) - 1 };
+  cards.set(file, rec);
+  return rec;
+}
+
+function clickCard(file, shift) {
+  const idx = cards.get(file).index;
+  if (shift && lastIndex >= 0) {
+    const lo = Math.min(lastIndex, idx), hi = Math.max(lastIndex, idx);
+    for (let i = lo; i <= hi; i++) selected.add(files[i]);
+  } else if (selected.has(file)) {
+    selected.delete(file);
+  } else {
+    selected.add(file);
+  }
+  lastIndex = idx;
+  render();
+}
+
+function render() {
+  for (const rec of cards.values()) {
+    const on = selected.has(rec.file);
+    rec.cb.checked = on;
+    rec.card.classList.toggle("selected", on);
+    rec.altWrap.hidden = !on;
+  }
+  count.textContent = selected.size + " selected";
+  emptyMsg.hidden = files.length > 0;
+}
+
+$("selectAll").addEventListener("click", () => { for (const f of files) selected.add(f); render(); });
+$("clearSel").addEventListener("click", () => { selected.clear(); lastIndex = -1; render(); });
+
+function fillSelect(sel, values, previous) {
+  sel.textContent = "";
+  const first = document.createElement("option");
+  first.value = "";
+  first.textContent = "Choose...";
+  sel.append(first);
+  for (const v of values) {
+    const o = document.createElement("option");
+    o.value = v;
+    o.textContent = v;
+    sel.append(o);
+  }
+  if (previous && values.includes(previous)) sel.value = previous;
+}
+
+function rebuildJournalDates() {
+  const plant = options.plants.find((p) => p.handle === $("plant").value);
+  const dates = plant ? [...plant.journalDates].sort().reverse() : [];
+  fillSelect($("journalDate"), dates, "");
+  const o = document.createElement("option");
+  o.value = "__new";
+  o.textContent = "New date...";
+  $("journalDate").append(o);
+  $("newDateBox").hidden = true;
+  $("newDate").disabled = true;
+  $("newDate").required = false;
+  $("newDate").value = "";
+}
+
+$("plant").addEventListener("change", rebuildJournalDates);
+for (const radio of document.querySelectorAll("input[name=placement]")) {
+  radio.addEventListener("change", () => {
+    if (!radio.checked) return;
+    const journal = radio.value === "journal";
+    $("journalBox").hidden = !journal;
+    $("journalDate").disabled = !journal;
+    $("journalDate").required = journal;
+    if (!journal) {
+      $("newDateBox").hidden = true;
+      $("newDate").disabled = true;
+      $("newDate").required = false;
+      $("newDate").value = "";
+    }
+  });
+}
+$("journalDate").addEventListener("change", () => {
+  const isNew = $("journalDate").value === "__new";
+  $("newDateBox").hidden = !isNew;
+  $("newDate").disabled = !isNew;
+  $("newDate").required = isNew;
+});
+
+function setKind(kind) {
+  $("photoFields").hidden = kind !== "photography";
+  $("photoFields").disabled = kind !== "photography";
+  $("plantFields").hidden = kind !== "plant";
+  $("plantFields").disabled = kind !== "plant";
+}
+for (const radio of document.querySelectorAll("input[name=kind]")) {
+  radio.addEventListener("change", () => { if (radio.checked) setKind(radio.value); });
+}
+
+function currentKind() {
+  return document.querySelector("input[name=kind]:checked").value;
+}
+
+function placementValue() {
+  return document.querySelector("input[name=placement]:checked").value;
+}
+
+function entryDateValue() {
+  if (placementValue() !== "journal") return undefined;
+  const v = $("journalDate").value;
+  return v === "__new" ? $("newDate").value : v;
+}
+
+function buildBody() {
+  const body = {
+    files: [...selected].map((file) => ({ file, alt: cards.get(file).alt.value })),
+    kind: currentKind(),
+    date: $("date").value,
+  };
+  if (body.kind === "photography") {
+    body.camera = $("camera").value;
+    body.lens = $("lens").value;
+    body.film = $("film").value;
+    body.format = $("format").value;
+  } else {
+    body.plant = $("plant").value;
+    body.placement = placementValue();
+    const entryDate = entryDateValue();
+    if (entryDate !== undefined) body.entryDate = entryDate;
+  }
+  return body;
+}
+
+function showPanelErrors(errors) {
+  const lines = [errors.length + (errors.length === 1 ? " error" : " errors")];
+  for (const text of errors) {
+    const file = files.find((f) => text.startsWith(f + ": "));
+    if (file) cards.get(file).err.append(text.slice(file.length + 2) + "\n");
+    else lines.push(text);
+  }
+  panelMsg.textContent = lines.join("\n");
+  panelMsg.hidden = false;
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  panelMsg.textContent = "";
+  panelMsg.hidden = true;
+  successMsg.textContent = "";
+  successMsg.hidden = true;
+  for (const rec of cards.values()) rec.err.textContent = "";
+  if (selected.size === 0) {
+    panelMsg.textContent = "Select at least one photo.";
+    panelMsg.hidden = false;
+    return;
+  }
+  const save = $("save");
+  save.disabled = true;
+  try {
+    const res = await fetch("/api/assign", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(buildBody()),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      showPanelErrors(data && Array.isArray(data.errors) ? data.errors : [res.status + " " + res.statusText]);
+      return;
+    }
+    onSuccess(data);
+  } catch (err) {
+    panelMsg.textContent = "Network error: " + err.message;
+    panelMsg.hidden = false;
+  } finally {
+    save.disabled = false;
+  }
+});
+
+function onSuccess(data) {
+  const handles = Array.isArray(data.handles) ? data.handles : [];
+  const batch = [...selected];
+  for (const file of batch) {
+    cards.get(file).card.remove();
+    cards.delete(file);
+    selected.delete(file);
+  }
+  files.length = 0;
+  for (const rec of cards.values()) rec.index = files.push(rec.file) - 1;
+  lastIndex = -1;
+  render();
+  successMsg.textContent = "";
+  const head = document.createElement("div");
+  head.textContent = "Wrote " + handles.length + (handles.length === 1 ? " photo" : " photos");
+  successMsg.append(head);
+  if (handles.length) {
+    const ul = document.createElement("ul");
+    for (const h of handles) {
+      const li = document.createElement("li");
+      li.textContent = h;
+      ul.append(li);
+    }
+    successMsg.append(ul);
+  }
+  successMsg.hidden = false;
+  loadOptions();
+}
+
+async function loadOptions() {
+  const prev = {};
+  for (const id of ["camera", "lens", "film", "format", "plant"]) prev[id] = $(id).value;
+  const journal = $("journalDate").value;
+  // A date just created through "New date..." is now an existing entry.
+  const wanted = journal === "__new" ? $("newDate").value : journal;
+  try {
+    const res = await fetch("/api/options");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
+    options = data;
+    const gear = options.gear;
+    fillSelect($("camera"), gear.camerabody, prev.camera);
+    fillSelect($("lens"), gear.lens, prev.lens);
+    fillSelect($("film"), gear.filmstock, prev.film);
+    fillSelect($("format"), gear.filmformat, prev.format);
+    fillSelect($("plant"), options.plants.map((p) => p.handle), prev.plant);
+    rebuildJournalDates();
+    if (wanted && [...$("journalDate").options].some((o) => o.value === wanted)) {
+      $("journalDate").value = wanted;
+    }
+  } catch (err) {
+    panelMsg.textContent = String(err.message || err);
+    panelMsg.hidden = false;
+  }
+}
+
+async function loadInbox() {
+  try {
+    const res = await fetch("/api/inbox");
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
+    for (const entry of data.files || []) cardFor(entry.file);
+    render();
+  } catch (err) {
+    panelMsg.textContent = String(err.message || err);
+    panelMsg.hidden = false;
+  }
+}
+
+loadInbox();
+loadOptions();
+</script>
+</body>
+</html>
