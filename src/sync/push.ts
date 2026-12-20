@@ -1,4 +1,7 @@
 // The push engine: content files -> Shopify. Preview unless --apply.
+import { stat } from "node:fs/promises";
+import { join, normalize } from "node:path";
+import { uploadImage } from "../media/upload";
 import type { Canonical, GidLookup } from "../mappers/shared";
 import { stateLookup } from "../mappers/shared";
 import { comparable, diffLines, selectKey } from "./diff";
@@ -32,6 +35,8 @@ export type PushOptions = {
   only?: string;
   contentRoot?: string;
   statePath?: string;
+  /** What a photo's `source` is relative to. */
+  mediaRoot?: string;
 };
 
 function removedKeys(local: Canonical, remote: Canonical | undefined): string[] {
@@ -73,12 +78,53 @@ export function parsePushArgs(args: string[]): PushOptions {
   return options;
 }
 
+type Upload = {
+  key: string;
+  handle: string;
+  path: string;
+  alt: string;
+};
+
 /**
- * Uploads the files of photos that have no file GID yet, recording them in
- * `state`. TODO(P3, task 30): implement. Until then such photos are pushed
- * without `image`.
+ * Uploads each photo's file and records it at once, so a later failure never
+ * uploads it again. One failed upload does not stop the others.
  */
-export async function uploadPendingFiles(_state: SyncState): Promise<void> {}
+export async function uploadPendingFiles(
+  uploads: Upload[],
+  request: Request,
+  state: SyncState,
+  record: (key: string, entry: EntityState) => Promise<void>,
+  log: (line: string) => void,
+): Promise<void> {
+  const failed: string[] = [];
+  for (const { key, handle, path, alt } of uploads) {
+    let file: EntityState["file"];
+    try {
+      file = await uploadImage(request, { path, filename: `${handle}.webp`, alt });
+    } catch (err) {
+      failed.push(key);
+      log(`upload failed ${key} (${path}): ${(err as Error).message}`);
+      continue;
+    }
+    // A photo that is not in Shopify yet gets an entry with no GID.
+    const entry = state.entities[key] ?? { gid: "", localHash: "", remoteHash: "" };
+    await record(key, { ...entry, file });
+    log(`uploaded ${key}`);
+  }
+  if (failed.length > 0) {
+    throw new Error(
+      `Upload failed for ${failed.join(", ")}; no metaobjects or products were written.`,
+    );
+  }
+}
+
+/** Why this file cannot be uploaded, if it cannot. */
+async function fileProblem({ handle, path }: Upload): Promise<string | undefined> {
+  if (!path.endsWith(".webp")) return `${handle}: not a .webp file: ${path}`;
+  const found = await stat(path).catch(() => undefined);
+  if (!found?.isFile()) return `${handle}: image file not found: ${path}`;
+  return undefined;
+}
 
 const LABELS: Record<Item["action"], string> = {
   create: "create",
@@ -151,11 +197,28 @@ export async function runPush(
   const creating = new Set<string>();
   for (const key of keys) {
     if (!locals.has(key) || remote.has(key) || key.startsWith("product:")) continue;
-    if (!state.entities[key] || force) creating.add(key);
+    if (!state.entities[key]?.gid || force) creating.add(key);
   }
   const fromState = stateLookup(state);
+  // Local images that have no file in Shopify: none recorded here, and none
+  // already on the photo. Other sources are never uploaded.
+  const uploadFor = (key: string): Upload | undefined => {
+    const image = locals.get(key)?.image;
+    if (!image || !normalize(image.source).startsWith("media/ready/")) return undefined;
+    if (state.entities[key]?.file) return undefined;
+    if (remote.get(key)?.canonical.fields.image !== undefined) return undefined;
+    return {
+      key,
+      handle: key.slice("photo:".length),
+      path: join(options.mediaRoot ?? ".", image.source),
+      alt: image.alt,
+    };
+  };
   const lookup: GidLookup = (key) => {
-    if (key.startsWith("photo-file:")) return fromState(key);
+    if (key.startsWith("photo-file:")) {
+      const photo = `photo:${key.slice("photo-file:".length)}`;
+      return fromState(key) ?? (uploadFor(photo) ? PENDING + key : undefined);
+    }
     return (
       remote.get(key)?.gid ??
       (creating.has(key) ? PENDING + key : fromState(key))
@@ -163,6 +226,14 @@ export async function runPush(
   };
 
   const items = keys.map((key) => planItem(key, locals.get(key), state, remote, lookup));
+  for (const item of items) {
+    const upload = uploadFor(item.key);
+    const problem = upload && (await fileProblem(upload));
+    if (problem) {
+      item.action = "error";
+      item.error = problem;
+    }
+  }
   log(formatPlan(items, remote));
   const errors = items.filter((i) => i.action === "error").length;
 
@@ -190,7 +261,26 @@ export async function runPush(
     }
   }
 
+  const writes = items
+    .filter(
+      (i) =>
+        i.action === "create" ||
+        i.action === "update" ||
+        (force && (i.action === "remote-changed" || i.action === "conflict")),
+    )
+    .sort((a, b) => APPLY_ORDER.indexOf(a.type) - APPLY_ORDER.indexOf(b.type));
+
+  // Only photos this run writes, so --only and refusals limit uploads too.
+  const uploads = writes.flatMap((item) => uploadFor(item.key) ?? []);
+
   if (!apply) {
+    if (uploads.length > 0) {
+      log(`\nwould upload ${uploads.length} image(s):`);
+      for (const { handle, path } of uploads) {
+        const { size } = await stat(path);
+        log(`  ${handle}  ${path} (${Math.ceil(size / 1024)} KB)`);
+      }
+    }
     log(
       `\nPreview: nothing was changed in Shopify. Re-run with --apply to write.`,
     );
@@ -201,16 +291,7 @@ export async function runPush(
     return { errors };
   }
 
-  await uploadPendingFiles(state);
-
-  const writes = items
-    .filter(
-      (i) =>
-        i.action === "create" ||
-        i.action === "update" ||
-        (force && (i.action === "remote-changed" || i.action === "conflict")),
-    )
-    .sort((a, b) => APPLY_ORDER.indexOf(a.type) - APPLY_ORDER.indexOf(b.type));
+  await uploadPendingFiles(uploads, request, state, record, log);
 
   // An entity that points at something created later (a photo and its new
   // lens) is written without that field, then written again at the end.
@@ -302,11 +383,15 @@ function planItem(
     local,
     action: "skip",
   };
-  const entry = state.entities[key];
+  const stored = state.entities[key];
+  // No GID: only the photo's file is uploaded, the entity itself never synced.
+  const entry = stored?.gid ? stored : undefined;
   const found = remote.get(key);
 
   if (!local) {
-    if (entry?.localHash === REMOTE_ONLY) {
+    if (stored && !entry && !found) {
+      item.note = "file uploaded, no content file";
+    } else if (entry?.localHash === REMOTE_ONLY) {
       item.note = "no content file (adopted from admin)";
     } else if (entry) {
       item.action = "orphan";
