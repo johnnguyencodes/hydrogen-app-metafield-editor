@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadPosts } from "../content/posts";
 import { canonicalHash } from "../sync/state";
-import { remoteToCanonical, toCanonical, toInput } from "./post";
+import { FRAGMENT, remoteToCanonical, toCanonical, toInput } from "./post";
 import type { MetaobjectNode } from "./shared";
 
 const lookup = (key: string) => "gid://shopify/Metaobject/" + key;
@@ -42,6 +42,39 @@ describe("post mapper", () => {
     expect(canonical.fields.seo_description).toBeUndefined();
   });
 
+  it("maps draft to the metaobject status", () => {
+    expect(canonical.status).toBe("ACTIVE");
+    expect(toInput(canonical).metaobject.capabilities).toEqual({
+      publishable: { status: "ACTIVE" },
+    });
+    const draft = toCanonical({ ...post, draft: true }, lookup);
+    expect(draft.status).toBe("DRAFT");
+    expect(toInput(draft).metaobject.capabilities).toEqual({
+      publishable: { status: "DRAFT" },
+    });
+    expect(canonicalHash(draft)).not.toBe(canonicalHash(canonical));
+  });
+
+  it("reads the status back, so the remote hash follows a flip", () => {
+    const node = (status: "ACTIVE" | "DRAFT"): MetaobjectNode => ({
+      handle: "hello-world",
+      type: "post",
+      fields: Object.entries(canonical.fields).map(([key, value]) => ({
+        key,
+        value,
+      })),
+      capabilities: { publishable: { status } },
+    });
+    expect(remoteToCanonical(node("DRAFT")).status).toBe("DRAFT");
+    expect(canonicalHash(remoteToCanonical(node("ACTIVE")))).toBe(
+      canonicalHash(canonical),
+    );
+    expect(canonicalHash(remoteToCanonical(node("DRAFT")))).not.toBe(
+      canonicalHash(canonical),
+    );
+    expect(FRAGMENT).toContain("capabilities { publishable { status } }");
+  });
+
   it("keeps photo order in the photos list", () => {
     expect(JSON.parse(canonical.fields.photos)).toEqual([
       "gid://shopify/Metaobject/photo:photo-2025-11-13-001",
@@ -76,6 +109,7 @@ describe("post mapper", () => {
         { key: "redirect_from", value: '["/old/hello"]' },
         { key: "seo_description", value: null },
       ],
+      capabilities: { publishable: { status: "ACTIVE" } },
     };
     expect(canonicalHash(remoteToCanonical(remote))).toBe(
       canonicalHash(canonical),

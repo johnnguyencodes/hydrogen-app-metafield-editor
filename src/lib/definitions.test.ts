@@ -24,6 +24,7 @@ function matchingLive(): LiveSchema {
       type: d.type,
       displayNameKey: d.displayNameKey,
       access: { storefront: d.storefront },
+      capabilities: { publishable: { enabled: d.publishable ?? false } },
       fieldDefinitions: d.fields.map((f) => ({
         key: f.key,
         required: f.required ?? false,
@@ -61,6 +62,18 @@ describe("buildPlan", () => {
     expect(operations[0]).toMatchObject({
       kind: "create-metaobject",
       def: { type: "post" },
+    });
+  });
+
+  it("plans enabling publishable on the post definition", () => {
+    const live = matchingLive();
+    liveDef(live, "post").capabilities = { publishable: { enabled: false } };
+    const { operations } = buildPlan(live);
+    expect(operations).toHaveLength(1);
+    expect(operations[0]).toMatchObject({
+      kind: "update-metaobject",
+      type: "post",
+      publishable: true,
     });
   });
 

@@ -6,6 +6,8 @@ type Meta = {
   type: string;
   handle: string;
   fields: Map<string, string>;
+  /** Set once a push writes a status; only posts are publishable. */
+  status?: string;
 };
 type Product = {
   id: string;
@@ -31,6 +33,7 @@ export function fakeShopify() {
     type: m.type,
     handle: m.handle,
     fields: [...m.fields].map(([key, value]) => ({ key, value })),
+    capabilities: { publishable: m.status ? { status: m.status } : null },
   });
   const productNode = ({ metafields, ...p }: Product) => ({
     ...p,
@@ -77,6 +80,8 @@ export function fakeShopify() {
           meta = { id: `gid://m/${nextId++}`, type, handle, fields: new Map() };
           metaobjects.push(meta);
         }
+        const status = variables.metaobject.capabilities?.publishable?.status;
+        if (status) meta.status = status;
         for (const { key, value } of variables.metaobject.fields) {
           if (value === "") meta.fields.delete(key);
           else meta.fields.set(key, value);

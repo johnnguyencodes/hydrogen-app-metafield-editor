@@ -42,14 +42,19 @@ export function toCanonical(post: Post, lookup: GidLookup): Canonical {
     seo_description: post.seo_description,
     sort_key: `${post.date} ${post.slug}`,
   });
-  return { type: "post", handle: post.handle, fields };
+  return {
+    type: "post",
+    handle: post.handle,
+    fields,
+    status: post.draft ? "DRAFT" : "ACTIVE",
+  };
 }
 
 export function toInput(canonical: Canonical): MetaobjectInput {
   return metaobjectInput(canonical);
 }
 
-export const FRAGMENT = metaobjectFragment("PostMapperFields");
+export const FRAGMENT = metaobjectFragment("PostMapperFields", true);
 
 export function remoteToCanonical(node: MetaobjectNode): Canonical {
   return metaobjectCanonical(node, MANAGED, ["photos", "blocks", "tags"]);

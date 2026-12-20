@@ -227,6 +227,39 @@ describe("push", () => {
     expect(Object.keys(await state())).toEqual(["product:cactus"]);
   });
 
+  it("publishes a post as ACTIVE, and a draft flip is an update", async () => {
+    shop.addProduct("cactus");
+    await file(
+      "photos/p.md",
+      "handle: photo-2025-01-01-000\nkind: plant\nplant: cactus\ndate: 2025-01-01\nsource: a.jpg\nalt: a",
+    );
+    const post = (extra = "") =>
+      file(
+        "posts/p.md",
+        `title: P\nslug: p\nsection: plants\ndate: 2025-01-02\nexcerpt: e\nhero: photo-2025-01-01-000\n${extra}`,
+      );
+    const statusOf = () => shop.metaobjects.find((m) => m.type === "post")!.status;
+    const upserts = () => shop.mutations.filter((m) => m.name === "pushUpsert");
+
+    await post("draft: true");
+    await push({ apply: true });
+    expect(statusOf()).toBe("DRAFT");
+    expect(upserts().at(-1)!.variables.metaobject.capabilities).toEqual({
+      publishable: { status: "DRAFT" },
+    });
+    expect((await push()).out).not.toMatch(/update|create|refuse|conflict/);
+
+    await post();
+    const preview = await push();
+    expect(preview.out).toMatch(/update +p/);
+    expect(preview.out).toContain('status: local "ACTIVE" | remote "DRAFT"');
+    expect(statusOf()).toBe("DRAFT");
+
+    await push({ apply: true });
+    expect(statusOf()).toBe("ACTIVE");
+    expect((await push()).out).not.toMatch(/update|create|refuse|conflict/);
+  });
+
   it("prints every validation error", async () => {
     await file("gear/a.md", "handle: a");
     await file("posts/p.md", "slug: p");
