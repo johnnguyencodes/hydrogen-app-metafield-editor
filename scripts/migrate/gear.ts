@@ -16,6 +16,13 @@ import { writeGearFiles } from "./gearFiles";
 import { parseSeoSource, seoFiles } from "./gearSeo";
 
 const CONTENT_ROOT = "content";
+// The storefront SEO data has a typo for the Nikkor 80-200mm lens: its
+// relativeUrlPath says nikkor-80mm-105mm-f4-ais, but the live route (and so the
+// URL, which gear keeps) is /photography/film-and-gear/nikkor-80mm-200mm-f4-ais.
+const HANDLE_OVERRIDES: Record<string, string> = {
+  "nikkor-80mm-105mm-f4-ais": "nikkor-80mm-200mm-f4-ais",
+};
+
 const SNAPSHOT_PATH = "scripts/migrate/out/gear-shopify.json";
 
 async function fetchShopifyGear(): Promise<ShopifyGear[]> {
@@ -54,7 +61,10 @@ async function main(): Promise<void> {
   const shopify = JSON.parse(readFileSync(SNAPSHOT_PATH, "utf8")) as ShopifyGear[];
 
   const seo = seoFiles(path.join(storefront, "app/lib")).flatMap((file) =>
-    parseSeoSource(readFileSync(file, "utf8")),
+    parseSeoSource(readFileSync(file, "utf8")).map((entry) => ({
+      ...entry,
+      handle: HANDLE_OVERRIDES[entry.handle] ?? entry.handle,
+    })),
   );
   const loaded = loadPhotos(`${CONTENT_ROOT}/`);
   const photos: PhotoRef[] = loaded.map((p) => ({

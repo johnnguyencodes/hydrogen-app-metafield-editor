@@ -1,5 +1,5 @@
 ---
-handle: nikkor-80mm-105mm-f4-ais
+handle: nikkor-80mm-200mm-f4-ais
 type: lens
 display_name: Nikkor 80mm - 200mm f/4 AI-S
 date: 2025-11-26
