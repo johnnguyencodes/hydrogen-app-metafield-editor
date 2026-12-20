@@ -98,7 +98,11 @@ const gear: MetaobjectDef[] = GEAR_TYPES.map((type) => ({
     multiline("body_html"),
     ref("main_photo", "photo"),
     { key: "sort_order", type: "number_integer" },
-    date("date", { required: true }),
+    // Required in content files (enforced by the gear parser), optional in
+    // Shopify for now: the existing gear entries have no date, and the docs do
+    // not say what adding a required field does to them. Switch to
+    // required: true after P4 fills the dates.
+    date("date"),
   ],
 }));
 
