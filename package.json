@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "vitest run",
+    "definitions": "tsx src/definitions.ts",
     "build": "tsc -b",
     "sync": "tsx src/storeSync.ts",
     "watch-plants": "tsx src/watchForChangesInPlantsDirectory.ts",
