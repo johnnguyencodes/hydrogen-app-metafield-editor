@@ -52,6 +52,19 @@ describe("plant mapper", () => {
     });
   });
 
+  it("reads keys returned as namespace.key by the keys filter", () => {
+    const node: ProductNode = {
+      handle: "a",
+      title: "A",
+      descriptionHtml: "",
+      status: "ACTIVE",
+      metafields: {
+        nodes: [{ namespace: "plant", key: "plant.watering-frequency", value: "weekly" }],
+      },
+    };
+    expect(remoteToCanonical(node).fields["plant.watering-frequency"]).toBe("weekly");
+  });
+
   it("hashes the same as the local canonical for a remote node", () => {
     const plant = loadPlants({ has: () => true }, validRoot)[0];
     const canonical = toCanonical(plant, lookup);

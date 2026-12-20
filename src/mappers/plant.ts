@@ -113,7 +113,9 @@ export const FRAGMENT = `fragment PlantMapperFields on Product {
   title
   descriptionHtml
   status
-  metafields(first: 100) { nodes { namespace key value } }
+  metafields(first: 10, keys: ${JSON.stringify(Object.keys(METAFIELD_TYPES))}) {
+    nodes { namespace key value }
+  }
 }`;
 
 export type ProductNode = {
@@ -125,8 +127,12 @@ export type ProductNode = {
 };
 
 export function remoteToCanonical(node: ProductNode): Canonical {
+  // Filtering by `keys:` makes Shopify return key as "namespace.key".
   const remote = new Map(
-    node.metafields.nodes.map((mf) => [`${mf.namespace}.${mf.key}`, mf.value]),
+    node.metafields.nodes.map((mf) => [
+      mf.key.startsWith(`${mf.namespace}.`) ? mf.key : `${mf.namespace}.${mf.key}`,
+      mf.value,
+    ]),
   );
   return {
     type: "product",
