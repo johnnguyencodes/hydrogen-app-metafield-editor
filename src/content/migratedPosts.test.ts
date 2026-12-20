@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { loadPhotos, photoMap } from "./photos";
 import { loadPosts } from "./posts";
 
-// Photo files may not be in content/photos yet (they come from the photos
-// migration), so the photo-exists check is skipped; handle format is still checked.
-const anyPhoto = { has: () => true };
+// Every hero and body photo must exist in content/photos.
+const photos = photoMap(loadPhotos());
 
 // Snapshot of app/assets/imageData20250822.ts (group order as used by the page).
 const layout = JSON.parse(
@@ -28,7 +28,7 @@ const CLASS_TO_PRESET: Record<string, string> = {
 };
 
 describe("content/posts", () => {
-  const posts = loadPosts(anyPhoto);
+  const posts = loadPosts(photos);
 
   it("parses every migrated post", () => {
     expect(posts.map((p) => p.slug)).toEqual([
