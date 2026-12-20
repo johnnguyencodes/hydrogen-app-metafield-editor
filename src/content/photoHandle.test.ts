@@ -29,16 +29,12 @@ describe("nextPhotoHandle", () => {
       "photo-2025-08-22-002",
       "photo-2025-08-22-003",
     ];
-    expect(nextPhotoHandle("2025-08-22", handles)).toBe(
-      "photo-2025-08-22-001",
-    );
+    expect(nextPhotoHandle("2025-08-22", handles)).toBe("photo-2025-08-22-001");
   });
 
   it("fills a gap in the middle of a run", () => {
     const handles = ["photo-2025-08-22-001", "photo-2025-08-22-003"];
-    expect(nextPhotoHandle("2025-08-22", handles)).toBe(
-      "photo-2025-08-22-002",
-    );
+    expect(nextPhotoHandle("2025-08-22", handles)).toBe("photo-2025-08-22-002");
   });
 
   it("ignores handles of other dates and strings that do not match exactly", () => {
@@ -49,9 +45,7 @@ describe("nextPhotoHandle", () => {
       "photo-2025-8-22-001",
       "junk",
     ];
-    expect(nextPhotoHandle("2025-08-22", handles)).toBe(
-      "photo-2025-08-22-001",
-    );
+    expect(nextPhotoHandle("2025-08-22", handles)).toBe("photo-2025-08-22-001");
   });
 
   it("throws naming the date when 001..999 are all used", () => {
