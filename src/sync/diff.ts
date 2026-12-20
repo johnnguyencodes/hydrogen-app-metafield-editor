@@ -35,13 +35,19 @@ export function diffLines(
   const keys = [
     ...new Set([...Object.keys(local.fields), ...Object.keys(other)]),
   ];
-  return keys
+  const lines = keys
     .filter((key) => local.fields[key] !== other[key])
     .sort()
     .map(
       (key) =>
         `      ${key}: ${labels[0]} ${short(local.fields[key])} | ${labels[1]} ${short(other[key])}`,
     );
+  if (local.status !== remote.status) {
+    lines.push(
+      `      status: ${labels[0]} ${short(local.status)} | ${labels[1]} ${short(remote.status)}`,
+    );
+  }
+  return lines;
 }
 
 /** The one "<type>:<handle>" key that `value` (a handle or a key) names. */

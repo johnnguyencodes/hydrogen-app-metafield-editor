@@ -9,7 +9,14 @@ export type Canonical = {
   handle: string;
   /** Managed field key -> the exact string Shopify stores. Never "". */
   fields: Record<string, string>;
+  /**
+   * Publishable metaobject types only (post): ACTIVE shows on the storefront,
+   * DRAFT is hidden. Part of the hash, so a status flip is an update.
+   */
+  status?: MetaobjectStatus;
 };
+
+export type MetaobjectStatus = "ACTIVE" | "DRAFT";
 
 /** state key ("<type>:<handle>") -> GID, backed by .sync/state.json. */
 export type GidLookup = (stateKey: string) => string | undefined;
@@ -18,11 +25,16 @@ export type MetaobjectNode = {
   handle: string;
   type: string;
   fields: { key: string; value: string | null }[];
+  /** Only read back for types whose fragment asks for it. */
+  capabilities?: { publishable?: { status: MetaobjectStatus } | null } | null;
 };
 
 export type MetaobjectInput = {
   handle: { type: string; handle: string };
-  metaobject: { fields: { key: string; value: string }[] };
+  metaobject: {
+    fields: { key: string; value: string }[];
+    capabilities?: { publishable: { status: MetaobjectStatus } };
+  };
 };
 
 /**
@@ -105,20 +117,26 @@ export function requireGearGid(
   return requireGid(lookup, type, handle, entity, field);
 }
 
-export function metaobjectInput({ type, handle, fields }: Canonical): MetaobjectInput {
+export function metaobjectInput({
+  type,
+  handle,
+  fields,
+  status,
+}: Canonical): MetaobjectInput {
   return {
     handle: { type, handle },
     metaobject: {
       fields: Object.entries(fields).map(([key, value]) => ({ key, value })),
+      ...(status && { capabilities: { publishable: { status } } }),
     },
   };
 }
 
-export function metaobjectFragment(name: string): string {
+export function metaobjectFragment(name: string, publishable = false): string {
   return `fragment ${name} on Metaobject {
   handle
   type
-  fields { key value }
+  fields { key value }${publishable ? "\n  capabilities { publishable { status } }" : ""}
 }`;
 }
 
@@ -132,9 +150,11 @@ export function metaobjectCanonical(
   jsonKeys: readonly string[] = [],
 ): Canonical {
   const remote = new Map(node.fields.map((f) => [f.key, f.value]));
+  const status = node.capabilities?.publishable?.status;
   return {
     type: node.type,
     handle: node.handle,
+    ...(status && { status }),
     fields: compactFields(
       Object.fromEntries(
         managedKeys.map((key) => [

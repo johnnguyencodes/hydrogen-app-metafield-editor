@@ -24,6 +24,7 @@ const METAOBJECT_DEFINITION_QUERY = `
       type
       displayNameKey
       access { storefront }
+      capabilities { publishable { enabled } }
       fieldDefinitions {
         key
         required
@@ -179,6 +180,9 @@ export async function applyPlan(
             name: op.def.name,
             displayNameKey: op.def.displayNameKey,
             access: { storefront: op.def.storefront },
+            ...(op.def.publishable && {
+              capabilities: { publishable: { enabled: true } },
+            }),
             fieldDefinitions: op.fields.map((f) => fieldInput(f, ids)),
           },
         });
@@ -204,6 +208,9 @@ export async function applyPlan(
           definition: {
             ...(op.displayNameKey && { displayNameKey: op.displayNameKey }),
             ...(op.storefront && { access: { storefront: op.storefront } }),
+            ...(op.publishable && {
+              capabilities: { publishable: { enabled: true } },
+            }),
             ...(fieldDefinitions.length > 0 && { fieldDefinitions }),
           },
         });

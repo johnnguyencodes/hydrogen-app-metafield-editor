@@ -39,6 +39,11 @@ export type MetaobjectDef = {
   name: string;
   displayNameKey: string;
   storefront: "PUBLIC_READ";
+  /**
+   * Enables the publishable capability: each entry gets a status (ACTIVE or
+   * DRAFT), and the Storefront API only returns ACTIVE entries.
+   */
+  publishable?: boolean;
   fields: FieldDef[];
 };
 
@@ -154,6 +159,7 @@ export const METAOBJECT_DEFINITIONS: MetaobjectDef[] = [
     name: "Post",
     displayNameKey: "sort_key",
     storefront: "PUBLIC_READ",
+    publishable: true,
     fields: [
       text("title"),
       text("section", { choices: ["photography", "plants"] }),

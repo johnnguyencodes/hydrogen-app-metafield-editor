@@ -23,6 +23,7 @@ export type LiveMetaobjectDefinition = {
   type: string;
   displayNameKey: string | null;
   access: { storefront: string | null };
+  capabilities?: { publishable?: { enabled: boolean } | null };
   fieldDefinitions: LiveField[];
 };
 
@@ -63,6 +64,7 @@ export type Operation =
       type: string;
       displayNameKey?: string;
       storefront?: "PUBLIC_READ";
+      publishable?: boolean;
       addFields: FieldDef[];
       updateFields: FieldUpdate[];
       diffs: string[];
@@ -231,12 +233,22 @@ export function buildPlan(
       );
     }
 
+    let publishable: boolean | undefined;
+    const livePublishable = liveDef.capabilities?.publishable?.enabled ?? false;
+    if (def.publishable && !livePublishable) {
+      publishable = true;
+      diffs.push("capabilities.publishable: disabled -> enabled");
+    } else if (!def.publishable && livePublishable) {
+      notes.push(`${def.type}: publishable is on in Shopify, left alone`);
+    }
+
     if (diffs.length > 0) {
       updates.push({
         kind: "update-metaobject",
         type: def.type,
         displayNameKey,
         storefront,
+        publishable,
         addFields,
         updateFields,
         diffs,
@@ -307,7 +319,7 @@ export function formatPlan(plan: Plan): string {
       case "create-metaobject":
         creates++;
         lines.push(
-          `CREATE metaobject ${op.def.type} (displayNameKey ${op.def.displayNameKey}, storefront ${op.def.storefront})`,
+          `CREATE metaobject ${op.def.type} (displayNameKey ${op.def.displayNameKey}, storefront ${op.def.storefront}${op.def.publishable ? ", publishable" : ""})`,
           ...op.fields.map((f) => `    + ${describeField(f)}`)
         );
         break;
