@@ -37,7 +37,7 @@ describe("buildPhotos photography", () => {
           index: "001",
           cameraBody: "Canon R5",
           lens: "RF 50mm",
-          filmStockBrand: "Portra 400",
+          filmStockBrand: "fujifilm",
           filmFormat: "120",
           aperture: "f56",
           shutterspeed: "1-640s",
@@ -56,7 +56,7 @@ describe("buildPhotos photography", () => {
         alt: "alt text",
         camera: "Canon R5",
         lens: "RF 50mm",
-        film: "Portra 400",
+        film: "fujifilm-400",
         format: "120",
         iso: "400",
         aperture: "f/5.6",
@@ -299,5 +299,14 @@ describe("buildPhotos purity", () => {
     expect(photography.map((p) => p.meta.index)).toEqual(["001", "001"]);
     expect(photography[0].meta.date).toBe("2025-08-16");
     expect(plants.map((p) => p.handle)).toEqual(["b", "a"]);
+  });
+
+  it("appends the iso to the film handle once", () => {
+    const base = { date: "2025-08-16", index: "001", cameraBody: "a", lens: "b", filmFormat: "d" };
+    const src = (film: string, iso?: string) =>
+      photoSource({ ...base, filmStockBrand: film, ...(iso ? { isoNumber: iso } : {}) }, { image: { url: "https://cdn.example/1.jpg" } });
+    expect(buildPhotos([src("kodak-gold", "200")], []).photos[0].film).toBe("kodak-gold-200");
+    expect(buildPhotos([src("kodak-gold-200", "200")], []).photos[0].film).toBe("kodak-gold-200");
+    expect(buildPhotos([src("45mp")], []).photos[0].film).toBe("45mp");
   });
 });

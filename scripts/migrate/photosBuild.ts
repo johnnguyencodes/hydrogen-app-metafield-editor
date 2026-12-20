@@ -100,6 +100,11 @@ export function buildPhotos(
     const iso = meta.isoNumber;
     if (typeof iso === "string" && /^\d+$/.test(iso) && Number(iso) > 0) {
       photo.iso = iso;
+      // Film stock handles in Shopify carry the ISO ("fujifilm-400"), while the
+      // source only has the brand ("fujifilm") plus a separate ISO.
+      if (photo.film !== undefined && !photo.film.endsWith(`-${iso}`)) {
+        photo.film = `${photo.film}-${iso}`;
+      }
     }
 
     if (typeof meta.aperture === "string") {
