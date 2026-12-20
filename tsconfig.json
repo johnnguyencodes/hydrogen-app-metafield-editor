@@ -9,7 +9,7 @@
     "lib": ["esnext"], // Required for DOM and modern JS features
     "allowJs": true,
     "skipLibCheck": true,
-    "rootDir": "src",
+    "rootDir": ".",
     "outDir": "dist",
     "declaration": true,
     "declarationDir": "dist/types",
@@ -30,6 +30,6 @@
       "@/*": ["./src/*"] // Keep your custom paths
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "types/**/*.d.ts"],
+  "include": ["src/**/*.ts", "schema/**/*.ts", "src/**/*.tsx", "types/**/*.d.ts"],
   "exclude": ["node_modules", "dist"]
 }
