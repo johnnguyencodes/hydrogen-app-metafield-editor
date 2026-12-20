@@ -11,6 +11,9 @@ export type EntityState = {
 
 export type SyncState = { version: 1; entities: Record<string, EntityState> };
 
+/** localHash of an adopted entry that has never had a content file. */
+export const REMOTE_ONLY = "remote-only";
+
 export type Action =
   | "skip"
   | "create"

@@ -9,6 +9,7 @@
     "build": "tsc -b",
     "sync": "tsx src/storeSync.ts",
     "push": "tsx src/push.ts",
+    "pull": "tsx src/pull.ts",
     "watch-plants": "tsx src/watchForChangesInPlantsDirectory.ts",
     "watch-photography": "tsx src/watchForChangesInPhotographyDirectory.ts",
     "sort-plants": "tsx src/sortPlantsFiles.ts",

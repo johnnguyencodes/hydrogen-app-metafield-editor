@@ -1,6 +1,7 @@
 // The push engine: content files -> Shopify. Preview unless --apply.
 import type { Canonical, GidLookup } from "../mappers/shared";
 import { stateLookup } from "../mappers/shared";
+import { comparable, diffLines, selectKey } from "./diff";
 import { loadContent, type LocalEntity } from "./pushContent";
 import {
   APPLY_ORDER,
@@ -16,6 +17,7 @@ import {
   canonicalHash,
   classify,
   loadState,
+  REMOTE_ONLY,
   saveState,
   type Action,
   type EntityState,
@@ -32,8 +34,12 @@ export type PushOptions = {
   statePath?: string;
 };
 
-/** state.localHash of an adopted entry that has never had a content file. */
-const REMOTE_ONLY = "remote-only";
+function removedKeys(local: Canonical, remote: Canonical | undefined): string[] {
+  if (!remote) return [];
+  return Object.keys(comparable(local, remote).fields).filter(
+    (key) => local.fields[key] === undefined,
+  );
+}
 
 // Placeholder for the GID of something this run has not created yet.
 const PENDING = "pending:";
@@ -74,48 +80,6 @@ export function parsePushArgs(args: string[]): PushOptions {
  */
 export async function uploadPendingFiles(_state: SyncState): Promise<void> {}
 
-// Fields push never empties: a photo without an uploaded file keeps whatever
-// image it has, and a product has no "no status".
-const NEVER_CLEARED: Record<string, string[]> = {
-  photo: ["image"],
-  product: ["status"],
-};
-
-/** The remote canonical without the fields that this local file leaves alone. */
-function comparable(local: Canonical, remote: Canonical): Canonical {
-  const fields = { ...remote.fields };
-  for (const key of NEVER_CLEARED[local.type] ?? []) {
-    if (local.fields[key] === undefined) delete fields[key];
-  }
-  return { ...remote, fields };
-}
-
-function removedKeys(local: Canonical, remote: Canonical | undefined): string[] {
-  if (!remote) return [];
-  return Object.keys(comparable(local, remote).fields).filter(
-    (key) => local.fields[key] === undefined,
-  );
-}
-
-function short(value: string | undefined): string {
-  if (value === undefined) return "(none)";
-  const text = JSON.stringify(value);
-  return text.length > 100 ? `${text.slice(0, 100)}… (${value.length} chars)` : text;
-}
-
-function diffLines(local: Canonical, remote: Canonical | undefined): string[] {
-  if (!remote) return ["      (deleted in Shopify)"];
-  const other = comparable(local, remote).fields;
-  const keys = [...new Set([...Object.keys(local.fields), ...Object.keys(other)])];
-  return keys
-    .filter((key) => local.fields[key] !== other[key])
-    .sort()
-    .map(
-      (key) =>
-        `      ${key}: local ${short(local.fields[key])} | remote ${short(other[key])}`,
-    );
-}
-
 const LABELS: Record<Item["action"], string> = {
   create: "create",
   update: "update",
@@ -152,15 +116,6 @@ function formatPlan(items: Item[], remote: Map<string, RemoteEntity>): string {
   return lines.join("\n");
 }
 
-function selectOnly(keys: string[], only: string): string {
-  const matches = keys.filter((k) => k === only || k.endsWith(`:${only}`));
-  if (matches.length === 0) throw new Error(`--only: nothing called "${only}"`);
-  if (matches.length > 1) {
-    throw new Error(`--only: "${only}" is ambiguous, use one of ${matches.join(", ")}`);
-  }
-  return matches[0];
-}
-
 export async function runPush(
   options: PushOptions,
   request: Request,
@@ -190,7 +145,7 @@ export async function runPush(
       ...[...remote.keys()].filter((k) => !k.startsWith("product:")),
     ]),
   ].sort();
-  if (options.only !== undefined) keys = [selectOnly(keys, options.only)];
+  if (options.only !== undefined) keys = [selectKey(keys, options.only, "--only")];
 
   // Which missing entities this run creates, so references to them can resolve.
   const creating = new Set<string>();
