@@ -21,4 +21,4 @@ dist/
 *.tsbuildinfo
 
 # Local media files
-media/
+/media/
