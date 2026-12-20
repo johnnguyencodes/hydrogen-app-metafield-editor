@@ -90,15 +90,15 @@ describe("buildGear display name", () => {
 });
 
 describe("buildGear date precedence", () => {
-  it("uses shopify updatedAt over photo and seo dates", () => {
+  it("ignores the shopify updatedAt and uses the newest photo date", () => {
     const { gear, report } = buildGear(
       [seo("camerabody", "b", { updatedAt: "2020-01-01T00:00:00Z" })],
       [shopify("camerabody", "b", { updatedAt: "2024-03-04T00:00:00Z" })],
       [photo({ camera: "b", date: "2021-05-06" })],
     );
 
-    expect(gear[0].date).toBe("2024-03-04");
-    expect(report[0].dateSource).toBe("shopify");
+    expect(gear[0].date).toBe("2021-05-06");
+    expect(report[0].dateSource).toBe("photo");
   });
 
   it("uses the newest photo date over the seo date", () => {
@@ -115,7 +115,7 @@ describe("buildGear date precedence", () => {
     expect(report[0].dateSource).toBe("photo");
   });
 
-  it("falls back to the seo date when no shopify or photo date exists", () => {
+  it("falls back to the seo date when no photo references it", () => {
     const { gear, report } = buildGear(
       [seo("camerabody", "b", { updatedAt: "2020-01-01T00:00:00Z" })],
       [],

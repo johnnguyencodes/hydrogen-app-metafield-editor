@@ -35,7 +35,7 @@ export type ReportRow = {
   inPlan: boolean;
   inShopify: boolean;
   photoCount: number;
-  dateSource: "shopify" | "photo" | "seo" | "none";
+  dateSource: "photo" | "seo" | "none";
 };
 
 type GearRef = {
@@ -123,10 +123,7 @@ export function buildGear(
       .filter((date) => date !== "");
     let date: string;
     let dateSource: ReportRow["dateSource"];
-    if (ref.shopify !== undefined && ref.shopify.updatedAt !== "") {
-      date = ref.shopify.updatedAt.slice(0, 10);
-      dateSource = "shopify";
-    } else if (photoDates.length > 0) {
+    if (photoDates.length > 0) {
       date = photoDates.reduce((newest, current) =>
         current > newest ? current : newest,
       );
