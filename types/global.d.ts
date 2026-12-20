@@ -76,6 +76,10 @@ export interface FilesResponse {
         }>;
       };
     }>;
+    pageInfo: {
+      hasNextPage: boolean;
+      endCursor: string | null;
+    };
   };
 }
 

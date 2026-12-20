@@ -30,13 +30,6 @@
       "@/*": ["./src/*"] // Keep your custom paths
     }
   },
-  "ts-node": {
-    "experimentalSpecifierResolution": "node",
-    "experimentalResolver": true,
-    "transpileOnly": false,
-    "esm": true,
-    "logError": true
-  },
   "include": ["src/**/*.ts", "src/**/*.tsx", "types/**/*.d.ts"],
   "exclude": ["node_modules", "dist"]
 }
