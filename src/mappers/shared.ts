@@ -154,5 +154,5 @@ export function stateLookup(state: SyncState): GidLookup {
   return (key) =>
     key.startsWith("photo-file:")
       ? state.entities[`photo:${key.slice("photo-file:".length)}`]?.file?.id
-      : state.entities[key]?.gid;
+      : state.entities[key]?.gid || undefined; // "": only the file is uploaded
 }

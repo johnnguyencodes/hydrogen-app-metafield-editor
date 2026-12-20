@@ -48,7 +48,10 @@ export async function runPull(
 ): Promise<{ refused: number }> {
   const statePath = options.statePath ?? ".sync/state.json";
   const state = await loadState(statePath);
-  const keys = Object.keys(state.entities).sort();
+  // No GID: push uploaded the photo's file but has not created it yet.
+  const keys = Object.keys(state.entities)
+    .filter((key) => state.entities[key].gid)
+    .sort();
   if (keys.length === 0) {
     log("Nothing in sync state: nothing to pull.");
     return { refused: 0 };
