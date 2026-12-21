@@ -12,8 +12,9 @@ import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
 import { loadPosts } from "../content/posts";
 import { DEFAULT_CONTENT_ROOT, listMarkdown } from "../content/shared";
-import { readExifSuggestions } from "../media/prepare";
 import { buildGalleryIndex } from "./galleryIndex";
+import { galleryImageUrl } from "./galleryImage";
+import type { SyncState } from "../sync/state";
 import { filterGallery } from "./galleryFilter";
 import {
   USAGE_TYPES,
@@ -46,19 +47,14 @@ const fail = (status: number, ...errors: string[]): Reply => json(status, { erro
 
 export async function inbox({ contentRoot, mediaDir }: Roots): Promise<Reply> {
   const readyDir = path.join(mediaDir, "ready");
-  const doneDir = path.join(mediaDir, "done");
   const assigned = new Set(loadPhotos(contentRoot).map((p) => p.source));
-  const list = (dir: string) => (existsSync(dir) ? readdirSync(dir).sort() : []);
-  const originals = list(doneDir).filter((name) => /\.(jpe?g|tiff?)$/i.test(name));
+  const names = existsSync(readyDir) ? readdirSync(readyDir).sort() : [];
 
   const files = [];
-  for (const file of list(readyDir)) {
+  for (const file of names) {
     if (!isReadyFile(mediaDir, file) || assigned.has(sourceOf(file))) continue;
     const { width, height } = await sharp(path.join(readyDir, file)).metadata();
-    const base = path.parse(file).name;
-    const original = originals.find((name) => path.parse(name).name === base);
-    const exif = original ? await readExifSuggestions(path.join(doneDir, original)) : {};
-    files.push({ file, width, height, exif });
+    files.push({ file, width, height });
   }
   return json(200, { files });
 }
@@ -115,8 +111,14 @@ export function options({ contentRoot }: Roots): Reply {
   return json(200, { plants, gear, groups: gearGroups(all), exposure: exposureOptions() });
 }
 
-/** Everything the gallery shows, built fresh from content/. */
-function galleryData(contentRoot: string) {
+/** The sync state's photo files; none when there is no state file yet. */
+function readStateFiles(statePath: string): SyncState["entities"] {
+  if (!existsSync(statePath)) return {};
+  return (JSON.parse(readFileSync(statePath, "utf8")) as SyncState).entities ?? {};
+}
+
+/** Everything the gallery shows, built fresh from content/ and the sync state. */
+function galleryData({ contentRoot, statePath = ".sync/state.json" }: Roots) {
   const photos = loadPhotos(contentRoot);
   const map = photoMap(photos);
   const plants = loadPlants(map, contentRoot);
@@ -126,13 +128,18 @@ function galleryData(contentRoot: string) {
   for (const rel of listMarkdown(contentRoot, "photos", { recursive: true })) {
     files[path.posix.basename(rel, ".md")] = path.join(contentRoot, rel);
   }
-  return { gear, plants, index: buildGalleryIndex({ photos, files, gear, plants, posts }) };
+  const entities = readStateFiles(statePath);
+  const index = buildGalleryIndex({ photos, files, gear, plants, posts }).map((photo) => ({
+    ...photo,
+    image: galleryImageUrl(photo.source, entities[`photo:${photo.handle}`]?.file),
+  }));
+  return { gear, plants, index };
 }
 
 /** Every photo with its usage, filtered by the query string (read-only). */
-export function gallery(query: string, { contentRoot }: Roots): Reply {
+export function gallery(query: string, roots: Roots): Reply {
   const params = new URLSearchParams(query);
-  const { gear, plants, index: all } = galleryData(contentRoot);
+  const { gear, plants, index: all } = galleryData(roots);
 
   const allowed = new Set<string>([...USAGE_TYPES, "unused"]);
   const usage = (params.get("usage") ?? "")
@@ -168,14 +175,15 @@ const GEAR_FIELDS: EditField[] = ["camera", "lens", "film", "format"];
  * photos and plant only to plant photos; other fields are skipped and reported.
  * Writes nothing unless every change is valid. Never pushes.
  */
-export function editPhotos(body: string, { contentRoot }: Roots): Reply {
+export function editPhotos(body: string, roots: Roots): Reply {
+  const { contentRoot } = roots;
   let input: unknown;
   try {
     input = JSON.parse(body);
   } catch {
     return fail(400, "body is not valid JSON");
   }
-  const { gear, plants, index } = galleryData(contentRoot);
+  const { gear, plants, index } = galleryData(roots);
   const ofType = (type: string) => gear.filter((g) => g.type === type).map((g) => g.handle);
   let changes: PhotoChange[];
   try {
@@ -228,7 +236,7 @@ export function editPhotos(body: string, { contentRoot }: Roots): Reply {
     writeFileSync(tmp, text);
     renameSync(tmp, file);
   }
-  const fresh = galleryData(contentRoot).index;
+  const fresh = galleryData(roots).index;
   const touched = new Set(changes.map((c) => c.handle));
   return json(200, { photos: fresh.filter((p) => touched.has(p.handle)), skipped });
 }

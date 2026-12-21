@@ -36,18 +36,8 @@ async function listFiles(dir: string): Promise<string[]> {
 }
 
 describe("prepareInbox", () => {
-  it("converts a small jpg with EXIF, returns exif suggestions and moves the original to done", async () => {
+  it("converts a small jpg and moves the original to done", async () => {
     await sharp({ create: { width: 64, height: 64, channels: 3, background: "#c86432" } })
-      .withExif({
-        IFD0: { Make: "Nikon", Model: "Z6" },
-        IFD2: {
-          DateTimeOriginal: "2025:08:22 14:30:00",
-          FNumber: "28/10",
-          ExposureTime: "1/250",
-          ISOSpeedRatings: "400",
-          LensModel: "Test 50mm",
-        },
-      })
       .jpeg()
       .toFile(inboxPath("sunset.jpg"));
 
@@ -59,15 +49,6 @@ describe("prepareInbox", () => {
     expect(result.output).toBe(readyPath("sunset.webp"));
     expect(result.width).toBe(64);
     expect(result.height).toBe(64);
-    expect(result.exif).toEqual({
-      dateTaken: "2025-08-22",
-      make: "Nikon",
-      model: "Z6",
-      lens: "Test 50mm",
-      iso: 400,
-      fNumber: 2.8,
-      exposureTime: 0.004,
-    });
 
     const outputMeta = await sharp(result.output).metadata();
     expect(outputMeta.format).toBe("webp");
@@ -80,7 +61,7 @@ describe("prepareInbox", () => {
     expect(logs.some((line) => line.includes(readyPath("sunset.webp")))).toBe(true);
   });
 
-  it("converts a small tiff without EXIF", async () => {
+  it("converts a small tiff", async () => {
     await sharp({ create: { width: 32, height: 16, channels: 3, background: "#204060" } })
       .tiff()
       .toFile(inboxPath("scan.tif"));
@@ -92,7 +73,6 @@ describe("prepareInbox", () => {
     expect(result.output).toBe(readyPath("scan.webp"));
     expect(result.width).toBe(32);
     expect(result.height).toBe(16);
-    expect(result.exif).toEqual({});
 
     expect(await listFiles(join(mediaDir, "inbox"))).toEqual([]);
     expect(await listFiles(join(mediaDir, "ready"))).toEqual(["scan.webp"]);

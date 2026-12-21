@@ -29,7 +29,11 @@ async function put(file: string, text: string) {
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "uploader-"));
-  roots = { contentRoot: join(dir, "content"), mediaDir: join(dir, "media") };
+  roots = {
+    contentRoot: join(dir, "content"),
+    mediaDir: join(dir, "media"),
+    statePath: join(dir, ".sync", "state.json"),
+  };
   for (const [handle, type] of [
     ["f2", "camerabody"],
     ["nikkor", "lens"],
@@ -53,7 +57,6 @@ beforeEach(async () => {
   }
   await image
     .clone()
-    .withExif({ IFD0: { Make: "Nikon" } })
     .jpeg()
     .toFile(join(dir, "media", "done", "a.JPG"));
 });
@@ -88,11 +91,11 @@ const photos = () => loadPhotos(roots.contentRoot);
 const plants = () => loadPlants(photoMap(photos()), roots.contentRoot);
 
 describe("GET /api/inbox and /api/options", () => {
-  it("lists ready files with sizes and EXIF from the done/ original", async () => {
+  it("lists ready files with sizes (no EXIF: the photos are film scans)", async () => {
     expect((await get("/api/inbox")).data.files).toEqual([
-      { file: "a.webp", width: 960, height: 640, exif: { make: "Nikon" } },
-      { file: "b.webp", width: 960, height: 640, exif: {} },
-      { file: "c.webp", width: 960, height: 640, exif: {} },
+      { file: "a.webp", width: 960, height: 640 },
+      { file: "b.webp", width: 960, height: 640 },
+      { file: "c.webp", width: 960, height: 640 },
     ]);
   });
 
@@ -153,6 +156,28 @@ describe("GET /api/gallery", () => {
     expect((await get("/api/gallery?usage=unused")).data.photos).toHaveLength(2);
     expect((await get("/api/gallery?gear=f2&q=-002")).data.photos).toHaveLength(1);
     expect((await get("/api/gallery?from=2025-08-23")).data.photos).toHaveLength(1);
+  });
+});
+
+describe("gallery image URLs", () => {
+  it("shows the local thumbnail until pushed, then the Shopify Files URL", async () => {
+    await post({ ...photography, files: [{ file: "a.webp" }, { file: "b.webp" }] });
+    const url = "https://cdn.shopify.com/s/files/1/x/files/photo-2025-08-22-002.webp?v=1";
+    await put(
+      ".sync/state.json",
+      JSON.stringify({
+        version: 1,
+        entities: {
+          "photo:photo-2025-08-22-002": { gid: "gid://shopify/Metaobject/1", localHash: "", remoteHash: "", file: { id: "gid://shopify/MediaImage/1", url } },
+        },
+      }),
+    );
+    const photos = (await get("/api/gallery")).data.photos as { handle: string; source: string; image: string }[];
+    const byHandle = Object.fromEntries(photos.map((p) => [p.handle, p]));
+    expect(byHandle["photo-2025-08-22-001"].image).toBe("/media/thumbs/a.webp");
+    expect(byHandle["photo-2025-08-22-002"].image).toBe(url);
+    // push never rewrites source
+    expect(byHandle["photo-2025-08-22-002"].source).toBe("media/ready/b.webp");
   });
 });
 

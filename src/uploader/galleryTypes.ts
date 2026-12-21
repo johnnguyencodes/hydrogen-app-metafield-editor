@@ -19,6 +19,8 @@ export type GalleryPhoto = {
   date: string;
   alt: string;
   source: string;
+  /** The URL the page shows: set by the server from source and .sync/state.json (see galleryImage.ts). */
+  image?: string;
   kind: "photography" | "plant";
   /** The photo's own frontmatter links (which slot each handle fills), for editing. */
   fields: { camera?: string; lens?: string; film?: string; format?: string; plant?: string };

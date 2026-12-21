@@ -108,7 +108,7 @@ describe("loadPosts", () => {
           rows: [{ photos: ["a", "b", "c"] }, { photos: ["d", "e", "f"], mobile: [1, 2] }],
         },
       ]);
-      expect("mobile" in (blocks[0] as any).rows[0]).toBe(false);
+      expect("mobile" in (blocks[0] as { rows: object[] }).rows[0]).toBe(false);
     });
 
     it("accepts mobile: 1 alone", () => {

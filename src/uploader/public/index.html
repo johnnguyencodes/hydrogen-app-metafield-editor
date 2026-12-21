@@ -838,7 +838,7 @@ loadOptions();
     card.className = "card gcard";
     card.dataset.handle = photo.handle;
     const img = document.createElement("img");
-    img.src = sized(photo.source, 360);
+    img.src = sized(photo.image || photo.source, 360);
     img.alt = photo.alt || photo.handle;
     img.loading = "lazy";
     img.tabIndex = 0;
@@ -1117,7 +1117,7 @@ loadOptions();
     if (i < 0 || i >= photos.length) return;
     lbIndex = i;
     const p = photos[i];
-    $("lbImg").src = sized(p.source, 1600);
+    $("lbImg").src = sized(p.image || p.source, 1600);
     $("lbImg").alt = p.alt || p.handle;
     $("lbCap").textContent = p.handle + " \u00b7 " + p.date + " \u00b7 " + (i + 1) + " / " + photos.length
       + (p.alt ? " \u00b7 " + p.alt : "");

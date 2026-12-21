@@ -10,7 +10,12 @@ import { dateSchema, handleSchema } from "../content/shared";
 import { appendToList } from "./appendToList";
 import { normalizeAperture, normalizeShutter } from "./exposure";
 
-export type Roots = { contentRoot: string; mediaDir: string };
+export type Roots = {
+  contentRoot: string;
+  mediaDir: string;
+  /** Sync state, for the gallery's image URLs. Default: .sync/state.json */
+  statePath?: string;
+};
 
 export type AssignResult = { written: string[]; handles: string[] };
 
