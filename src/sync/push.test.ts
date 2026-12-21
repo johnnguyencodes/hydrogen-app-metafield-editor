@@ -105,6 +105,7 @@ describe("push", () => {
         id: `gid://m/${handle}`,
         type: "lens",
         handle,
+        status: "ACTIVE", // gear is published
         fields: new Map([
           ["display_name", handle],
           ["date", "2025-01-01"],

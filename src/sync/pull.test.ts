@@ -69,6 +69,7 @@ const remoteHashOf = (handle: string) => {
       handle: m.handle,
       type: m.type,
       fields: [...m.fields].map(([key, value]) => ({ key, value })),
+      capabilities: { publishable: m.status ? { status: m.status as "ACTIVE" | "DRAFT" } : null },
     }),
   );
 };

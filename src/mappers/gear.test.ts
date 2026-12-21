@@ -27,6 +27,7 @@ describe("gear mapper", () => {
     expect(toCanonical(gear[1], lookup)).toEqual({
       type: "camerabody",
       handle: "nikon-d850",
+      status: "ACTIVE",
       fields: {
         display_name: "Nikon D850",
         summary: "My digital body.",
@@ -55,6 +56,34 @@ describe("gear mapper", () => {
     ]);
   });
 
+  it("sends the publishable status ACTIVE for every gear entry", () => {
+    const gear = loadGear({ has: () => true }, validRoot);
+    for (const g of gear) {
+      const input = toInput(toCanonical(g, lookup));
+      expect(input.metaobject.capabilities).toEqual({
+        publishable: { status: "ACTIVE" },
+      });
+    }
+    expect(FRAGMENT).toContain("capabilities { publishable { status } }");
+  });
+
+  it("round-trips the status: ACTIVE remote is stable, DRAFT remote differs", () => {
+    const gear = loadGear({ has: () => true }, validRoot);
+    const canonical = toCanonical(gear[0], lookup);
+    const node = (status: "ACTIVE" | "DRAFT"): MetaobjectNode => ({
+      handle: "hp5",
+      type: "filmstock",
+      fields: entries(canonical.fields),
+      capabilities: { publishable: { status } },
+    });
+    expect(canonicalHash(remoteToCanonical(node("ACTIVE")))).toBe(
+      canonicalHash(canonical),
+    );
+    expect(canonicalHash(remoteToCanonical(node("DRAFT")))).not.toBe(
+      canonicalHash(canonical),
+    );
+  });
+
   it("hashes the same as the local canonical for a remote node", () => {
     const gear = loadGear({ has: () => true }, validRoot);
     const canonical = toCanonical(gear[0], lookup);
@@ -68,6 +97,7 @@ describe("gear mapper", () => {
         { key: "main_photo", value: null },
         { key: "sort_order", value: null },
       ],
+      capabilities: { publishable: { status: "ACTIVE" } },
     };
     const remote = remoteToCanonical(node);
     expect(canonicalHash(remote)).toBe(canonicalHash(canonical));
