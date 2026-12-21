@@ -32,6 +32,8 @@ describe('themes', () => {
       expect(theme.accent).toMatch(hex);
       expect(theme.sub).toMatch(hex);
       expect(theme.text).toMatch(hex);
+      expect(theme.danger).toMatch(hex);
+      expect(theme.ok).toMatch(hex);
     }
   });
 
@@ -67,6 +69,12 @@ describe('themes', () => {
         ['sub on bg', theme.sub, theme.bg],
         ['sub on panel', theme.sub, panel],
         ['sub on field', theme.sub, field],
+        ['danger on bg', theme.danger, theme.bg],
+        ['danger on panel', theme.danger, panel],
+        ['danger on field', theme.danger, field],
+        ['ok on bg', theme.ok, theme.bg],
+        ['ok on panel', theme.ok, panel],
+        ['ok on field', theme.ok, field],
         ['on-accent text on accent', contrastText(theme.accent), theme.accent]
       ];
       for (const [name, fg, bg] of checks) {

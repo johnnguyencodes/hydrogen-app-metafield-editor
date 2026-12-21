@@ -14,6 +14,8 @@ export function browserThemes() {
     accent: t.accent,
     sub: t.sub,
     text: t.text,
+    danger: t.danger,
+    ok: t.ok,
     onAccent: contrastText(t.accent),
     scheme: contrastText(t.bg) === "#000000" ? "light" : "dark",
   }));
@@ -34,7 +36,7 @@ export function themeScript(): string {
   function apply(id) {
     var t = find(id), s = document.documentElement.style;
     s.setProperty("--bg", t.bg); s.setProperty("--accent", t.accent); s.setProperty("--sub", t.sub);
-    s.setProperty("--text", t.text); s.setProperty("--on-accent", t.onAccent);
+    s.setProperty("--text", t.text); s.setProperty("--danger", t.danger); s.setProperty("--ok", t.ok); s.setProperty("--on-accent", t.onAccent);
     s.setProperty("color-scheme", t.scheme);
     return t.id;
   }
