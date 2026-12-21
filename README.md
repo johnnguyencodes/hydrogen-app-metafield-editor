@@ -136,8 +136,8 @@ yet. Select photos (shift-click selects a range), then fill in the panel:
     option.
   - The "Set ... for all selected" buttons copy one value onto each selected photo.
 - **No EXIF prefill:** these are film negative scans, so their EXIF describes the scanner,
-  not the shot. Aperture and shutter are always typed by hand, and the uploader never
-  reads EXIF. (`prepare-images` still prints the scan's EXIF in its log line.)
+  not the shot. Aperture and shutter are always typed by hand. Nothing in this repo reads
+  EXIF, except sharp's auto-rotation in `prepare-images`.
 
 Save checks the whole batch first and writes nothing if anything is invalid. Otherwise
 it writes one file per photo, `content/photos/<YYYY>/photo-<YYYY-MM-DD>-<NNN>.md`, with
@@ -421,7 +421,6 @@ Options go after `--`, for example `npm run push -- --apply`.
 | `npm test` | `vitest run`: every `src/**/*.test.ts` and `scripts/**/*.test.ts` |
 | `npm run build` | `tsc -b`, the typecheck. It also emits into `dist/`, which is gitignored |
 | `npm run lint` | ESLint (`eslint.config.mjs`: typescript-eslint recommended, Node globals, Prettier-compatible) |
-| `npm run cleanup-old-fields` | One-off script that deletes the old pre-migration fields. Preview unless `--apply` |
 
 ### push
 
@@ -510,7 +509,6 @@ src/sync/         push and pull engines
 src/media/        prepare-images and Shopify file upload
 src/uploader/     the localhost:4321 server and its single page (public/index.html)
 src/lib/          Admin API client, definitions plan/apply, Markdown rendering
-scripts/cleanup/  the one-off old-field cleanup
 scratch/          loose old files, not used by any command
 media/            local images (gitignored): inbox/, ready/, done/, thumbs/
 ```
@@ -520,8 +518,7 @@ media/            local images (gitignored): inbox/, ready/, done/, thumbs/
 - **No CI.** This repo has no GitHub Actions or any other checks. "Green" means
   `npm test`, `npm run build` (`tsc -b`), and `npm run lint` all pass locally.
 - **Lint warnings left on purpose.** `no-explicit-any` is a warning, not an error, in
-  `scripts/cleanup/runOldFields.ts`, `scripts/cleanup/runOldFields.test.ts`, and
-  `src/sync/testShop.ts` (untyped Admin API fakes). Type them, then remove the override
-  block in `eslint.config.mjs`.
+  `src/sync/testShop.ts` (the untyped fake Admin API used by the sync tests). Type it,
+  then remove the override block in `eslint.config.mjs`.
 - **The uploader page's inline script is not linted.** ESLint does not read
   `src/uploader/public/index.html`.

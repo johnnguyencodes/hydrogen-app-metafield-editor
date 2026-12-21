@@ -2,18 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, unlink } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import exifr from "exifr";
 import sharp from "sharp";
-
-export type ExifSuggestions = {
-  dateTaken?: string;
-  make?: string;
-  model?: string;
-  lens?: string;
-  iso?: number;
-  fNumber?: number;
-  exposureTime?: number;
-};
 
 export type PrepareResult =
   | {
@@ -22,65 +11,10 @@ export type PrepareResult =
       output: string;
       width: number;
       height: number;
-      exif: ExifSuggestions;
     }
   | { ok: false; source: string; error: string };
 
 const SUPPORTED_EXTENSIONS = new Set([".jpg", ".jpeg", ".tif", ".tiff"]);
-
-function toNumber(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  if (typeof value === "string") {
-    const n = Number(value);
-    return value.trim() !== "" && Number.isFinite(n) ? n : undefined;
-  }
-  return undefined;
-}
-
-function firstNumber(value: unknown): number | undefined {
-  const values = Array.isArray(value) ? value : [value];
-  for (const entry of values) {
-    const n = toNumber(entry);
-    if (n !== undefined) return n;
-  }
-  return undefined;
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-export async function readExifSuggestions(path: string): Promise<ExifSuggestions> {
-  try {
-    const raw = await exifr.parse(path, { reviveValues: false });
-    if (!raw || typeof raw !== "object") return {};
-    const rec = raw as Record<string, unknown>;
-    const suggestions: ExifSuggestions = {};
-
-    const dateTimeOriginal = rec.DateTimeOriginal;
-    if (typeof dateTimeOriginal === "string") {
-      const match = /^(\d{4}):(\d{2}):(\d{2})/.exec(dateTimeOriginal);
-      if (match) suggestions.dateTaken = `${match[1]}-${match[2]}-${match[3]}`;
-    }
-
-    const make = asString(rec.Make);
-    if (make !== undefined) suggestions.make = make;
-    const model = asString(rec.Model);
-    if (model !== undefined) suggestions.model = model;
-    const lens = asString(rec.LensModel);
-    if (lens !== undefined) suggestions.lens = lens;
-    const iso = firstNumber(rec.ISO);
-    if (iso !== undefined) suggestions.iso = iso;
-    const fNumber = firstNumber(rec.FNumber);
-    if (fNumber !== undefined) suggestions.fNumber = fNumber;
-    const exposureTime = firstNumber(rec.ExposureTime);
-    if (exposureTime !== undefined) suggestions.exposureTime = exposureTime;
-
-    return suggestions;
-  } catch {
-    return {};
-  }
-}
 
 export async function prepareInbox(
   opts: { mediaDir?: string; log?: (line: string) => void } = {}
@@ -129,7 +63,6 @@ export async function prepareInbox(
       continue;
     }
 
-    const exif = await readExifSuggestions(source);
     const tmpPath = join(readyDir, `${outputName}.${process.pid}.${Date.now()}.tmp`);
 
     try {
@@ -141,7 +74,7 @@ export async function prepareInbox(
       await rename(tmpPath, outputPath);
       await rename(source, donePath);
       log(
-        `converted ${source} -> ${outputPath} (${info.size} bytes) exif ${JSON.stringify(exif)}`
+        `converted ${source} -> ${outputPath} (${info.size} bytes)`
       );
       results.push({
         ok: true,
@@ -149,7 +82,6 @@ export async function prepareInbox(
         output: outputPath,
         width: info.width,
         height: info.height,
-        exif,
       });
     } catch (err) {
       await unlink(tmpPath).catch(() => {});

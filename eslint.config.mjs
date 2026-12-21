@@ -23,13 +23,8 @@ export default tseslint.config(
     },
   },
   {
-    // Untyped Admin API fakes and the one-off cleanup script. Listed in the
-    // cleanup PR for John: type these properly, then delete this block.
-    files: [
-      "scripts/cleanup/runOldFields.ts",
-      "scripts/cleanup/runOldFields.test.ts",
-      "src/sync/testShop.ts",
-    ],
+    // Untyped Admin API fake for the sync tests. Type it, then delete this block.
+    files: ["src/sync/testShop.ts"],
     rules: { "@typescript-eslint/no-explicit-any": "warn" },
   },
   prettier,
