@@ -63,6 +63,13 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 #lightbox .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; padding: 12px 14px; }
 #lightbox .prev { left: 12px; } #lightbox .next { right: 12px; }
 #lightbox .close { position: absolute; top: 12px; right: 12px; }
+#gPanel { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 14px; }
+.gcard .select { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; }
+.gcard .altEdit { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; margin-top: 4px; }
+.saveState { font-size: 12px; color: #555; }
+.saveState.saved { color: #1a7f37; } .saveState.error { color: #b00020; }
+.roDate { font-size: 13px; color: #333; }
+.skipNote { font-size: 12px; color: #555; margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -128,6 +135,8 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 </div>
 </div>
 <div id="galleryTab" hidden>
+<div class="wrap" style="padding:0">
+<main>
   <h1>Gallery</h1>
   <form class="filters" id="gFilters" autocomplete="off">
     <fieldset id="gUsage">
@@ -152,6 +161,33 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
   <div class="cardErr" id="gErr" role="alert"></div>
   <div class="grid" id="gGrid" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr))"></div>
   <p class="empty" id="gEmpty" hidden>No photos match.</p>
+</main>
+<aside id="gPanel">
+  <div class="toolbar">
+    <button id="gSelectAll" type="button">Select all shown</button>
+    <button id="gClearSel" type="button">Clear</button>
+  </div>
+  <div id="gNone" class="empty">Click photos (shift-click for a range) to edit them. Changes save as you make them; nothing is pushed.</div>
+  <div id="gEdit" hidden>
+    <div><strong id="gSelCount"></strong> <span id="gSaveState" role="status" class="saveState"></span></div>
+    <div class="field"><label>Date (read-only: it is part of the handle)</label><div id="gDate" class="roDate"></div></div>
+    <fieldset id="gGearFs">
+      <legend>Photography (shared)</legend>
+      <div class="field"><label for="eCamera">Camera</label><select id="eCamera" data-field="camera"></select></div>
+      <div class="field"><label for="eLens">Lens</label><select id="eLens" data-field="lens"></select></div>
+      <div class="field"><label for="eFilm">Film</label><select id="eFilm" data-field="film"></select></div>
+      <div class="field"><label for="eFormat">Format</label><select id="eFormat" data-field="format"></select></div>
+    </fieldset>
+    <fieldset id="gPlantFs">
+      <legend>Plant (shared)</legend>
+      <div class="field"><label for="ePlant">Plant</label><select id="ePlant" data-field="plant"></select></div>
+    </fieldset>
+    <div id="gSkipNote" class="skipNote"></div>
+    <div class="field"><span class="skipNote">Alt text is edited on each selected photo.</span></div>
+    <div id="gSaveErr" class="cardErr" role="alert"></div>
+  </div>
+</aside>
+</div>
 </div>
 <div id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
   <button type="button" class="close" id="lbClose" aria-label="Close">Close</button>
@@ -455,6 +491,10 @@ loadOptions();
   const USAGE_LABEL = { gear: "gear page", blog: "blog post", "photo-journal": "photo journal",
     "plant-journal": "plant journal", "plant-carousel": "plant carousel" };
   let photos = [];
+  let gearByType = { camerabody: [], lens: [], filmstock: [], filmformat: [] };
+  const selected = new Set();   // handles
+  const cardOf = new Map();     // handle -> { card, cb, alt, meta, tags, altText }
+  let lastIndex = -1;
   let lbIndex = -1;
   let loaded = false;
   let timer = null;
@@ -537,11 +577,22 @@ loadOptions();
     const meta = document.createElement("div");
     meta.className = "meta"; meta.textContent = photo.file + " \u00b7 " + photo.date;
     const alt = document.createElement("div");
-    alt.className = "alt" + (photo.alt ? "" : " none");
-    alt.textContent = photo.alt || "(no alt text)";
     const tags = document.createElement("div");
-    tagsFor(photo, tags);
-    card.append(img, head, meta, alt, tags);
+    const pick = document.createElement("label");
+    pick.className = "select";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.addEventListener("click", (e) => clickCard(photo.handle, index, e.shiftKey));
+    pick.append(cb, document.createTextNode("Select"));
+    const altEdit = document.createElement("input");
+    altEdit.type = "text"; altEdit.className = "altEdit"; altEdit.hidden = true;
+    altEdit.setAttribute("aria-label", "Alt text for " + photo.handle);
+    altEdit.addEventListener("input", () => scheduleAlt(photo.handle, altEdit));
+    altEdit.addEventListener("blur", () => flushAlt(photo.handle, altEdit));
+    const rec = { card, cb, alt, meta, tags, altEdit, timer: null, photo };
+    cardOf.set(photo.handle, rec);
+    refreshCard(rec);
+    card.append(img, head, meta, pick, alt, altEdit, tags);
     return card;
   }
 
@@ -552,6 +603,10 @@ loadOptions();
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
       photos = data.photos;
+      cardOf.clear(); selected.clear(); lastIndex = -1;
+      gearByType = { camerabody: [], lens: [], filmstock: [], filmformat: [] };
+      for (const g of data.gear) if (gearByType[g.type]) gearByType[g.type].push(g.handle);
+      fillEditSelects(data.plants);
       fill($("gPlant"), data.plants.map((h) => [h, h]), "All plants");
       fill($("gGear"), data.gear.map((g) => [g.handle, g.name + " (" + g.handle + ")"]), "All gear");
       const grid = $("gGrid");
@@ -562,6 +617,153 @@ loadOptions();
     } catch (err) {
       $("gErr").textContent = String(err.message || err);
     }
+  }
+
+  // ---- edit mode: selection, shared fields, per-photo alt, save on change ----
+  function refreshCard(rec) {
+    const p = rec.photo;
+    rec.meta.textContent = p.file + " \u00b7 " + p.date;
+    rec.alt.className = "alt" + (p.alt ? "" : " none");
+    rec.alt.textContent = p.alt || "(no alt text)";
+    rec.tags.textContent = "";
+    tagsFor(p, rec.tags);
+  }
+
+  function clickCard(handle, index, shift) {
+    if (shift && lastIndex >= 0) {
+      const lo = Math.min(lastIndex, index), hi = Math.max(lastIndex, index);
+      for (let i = lo; i <= hi; i++) selected.add(photos[i].handle);
+    } else if (selected.has(handle)) selected.delete(handle);
+    else selected.add(handle);
+    lastIndex = index;
+    renderSelection();
+  }
+  $("gSelectAll").addEventListener("click", () => { for (const p of photos) selected.add(p.handle); renderSelection(); });
+  $("gClearSel").addEventListener("click", () => { selected.clear(); lastIndex = -1; renderSelection(); });
+
+  const SHARED = { eCamera: ["camera", "camerabody"], eLens: ["lens", "lens"], eFilm: ["film", "filmstock"], eFormat: ["format", "filmformat"], ePlant: ["plant", null] };
+  const MIXED = "__mixed";
+
+  function fillEditSelects(plants) {
+    for (const [id, [field, type]] of Object.entries(SHARED)) {
+      const sel = $(id);
+      sel.textContent = "";
+      const values = type ? gearByType[type] : plants;
+      for (const v of ["", ...values]) {
+        const o = document.createElement("option");
+        o.value = v; o.textContent = v || "Choose...";
+        o.disabled = v === "";
+        sel.append(o);
+      }
+    }
+  }
+
+  const selectedPhotos = () => photos.filter((p) => selected.has(p.handle));
+
+  function renderSelection() {
+    for (const [handle, rec] of cardOf) {
+      const on = selected.has(handle);
+      rec.cb.checked = on;
+      rec.card.classList.toggle("selected", on);
+      rec.altEdit.hidden = !on;
+      rec.alt.hidden = on;
+      if (on && document.activeElement !== rec.altEdit) rec.altEdit.value = rec.photo.alt;
+    }
+    const chosen = selectedPhotos();
+    $("gNone").hidden = chosen.length > 0;
+    $("gEdit").hidden = chosen.length === 0;
+    if (chosen.length === 0) return;
+    $("gSelCount").textContent = chosen.length + (chosen.length === 1 ? " photo selected" : " photos selected");
+    const dates = [...new Set(chosen.map((p) => p.date))];
+    $("gDate").textContent = dates.length === 1 ? dates[0] : "mixed (" + dates.length + " dates)";
+    const photography = chosen.filter((p) => p.kind === "photography");
+    const plantPhotos = chosen.filter((p) => p.kind === "plant");
+    $("gGearFs").disabled = photography.length === 0;
+    $("gPlantFs").disabled = plantPhotos.length === 0;
+    for (const [id, [field]] of Object.entries(SHARED)) {
+      const group = field === "plant" ? plantPhotos : photography;
+      const sel = $(id);
+      for (const o of [...sel.options]) if (o.value === MIXED) o.remove();
+      const values = [...new Set(group.map((p) => rawField(p, field)))];
+      if (values.length > 1) {
+        const o = document.createElement("option");
+        o.value = MIXED; o.textContent = "mixed"; o.disabled = true;
+        sel.prepend(o);
+        sel.value = MIXED;
+      } else sel.value = values.length === 1 ? values[0] || "" : "";
+    }
+    const skipped = [];
+    if (photography.length && plantPhotos.length) {
+      skipped.push("Gear applies to " + photography.length + " photography photo(s) and is skipped for " + plantPhotos.length + " plant photo(s); plant applies to the " + plantPhotos.length + " plant photo(s) only.");
+    }
+    $("gSkipNote").textContent = skipped.join(" ");
+  }
+
+  // The gallery index lists gear handles and plants, not which slot each fills,
+  // so the page keeps the exact frontmatter values it was sent or saved.
+  function rawField(p, field) {
+    return p.fields && p.fields[field] !== undefined ? p.fields[field] : "";
+  }
+
+  // Saves are sent one at a time so an older response cannot overwrite a newer one.
+  let chain = Promise.resolve();
+  let inflight = 0;
+  function setState(kind, text) {
+    const el = $("gSaveState");
+    el.className = "saveState " + kind;
+    el.textContent = text;
+  }
+  function save(changes) {
+    inflight++;
+    setState("", "Saving\u2026");
+    chain = chain.then(async () => {
+      try {
+        const res = await fetch("/api/gallery/edit", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ changes }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
+        for (const fresh of data.photos) {
+          const rec = cardOf.get(fresh.handle);
+          if (!rec) continue;
+          Object.assign(rec.photo, fresh);
+          refreshCard(rec);
+        }
+        $("gSaveErr").textContent = "";
+        inflight--;
+        if (inflight === 0) { setState("saved", "Saved"); renderSelection(); }
+      } catch (err) {
+        inflight--;
+        setState("error", "Not saved");
+        $("gSaveErr").textContent = String(err.message || err);
+      }
+    });
+  }
+
+  function scheduleAlt(handle, input) {
+    const rec = cardOf.get(handle);
+    clearTimeout(rec.timer);
+    setState("", "Editing\u2026");
+    rec.timer = setTimeout(() => flushAlt(handle, input), 500);
+  }
+  function flushAlt(handle, input) {
+    const rec = cardOf.get(handle);
+    clearTimeout(rec.timer);
+    if (input.value === rec.photo.alt) return;
+    save([{ handle, patch: { alt: input.value } }]);
+  }
+
+  for (const id of Object.keys(SHARED)) {
+    $(id).addEventListener("change", () => {
+      const sel = $(id);
+      if (sel.value === MIXED) return;
+      const field = SHARED[id][0];
+      const group = selectedPhotos().filter((p) => (field === "plant" ? p.kind === "plant" : p.kind === "photography"));
+      if (group.length === 0) return;
+      save(group.map((p) => ({ handle: p.handle, patch: { [field]: sel.value } })));
+    });
   }
 
   function reload(delay) { clearTimeout(timer); timer = setTimeout(load, delay); }

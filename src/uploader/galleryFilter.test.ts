@@ -9,6 +9,7 @@ const photo = (over: Partial<GalleryPhoto> = {}): GalleryPhoto => ({
   alt: "",
   source: "",
   kind: "photography",
+  fields: {},
   plants: [],
   gear: [],
   usage: [],

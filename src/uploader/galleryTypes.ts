@@ -20,6 +20,8 @@ export type GalleryPhoto = {
   alt: string;
   source: string;
   kind: "photography" | "plant";
+  /** The photo's own frontmatter links (which slot each handle fills), for editing. */
+  fields: { camera?: string; lens?: string; film?: string; format?: string; plant?: string };
   /** Plant handles: the photo's own plant plus plants whose journal or carousel use it. */
   plants: string[];
   /** Gear handles: the photo's camera/lens/film/format plus gear whose main_photo it is. */
@@ -62,4 +64,19 @@ export type GalleryFilter = {
   to?: string;
   /** Case-insensitive substring of the handle. */
   q?: string;
+};
+
+/** Fields the gallery may edit. Date is deliberately absent: it is part of the handle. */
+export const EDIT_FIELDS = ["alt", "camera", "lens", "film", "format", "plant"] as const;
+export type EditField = (typeof EDIT_FIELDS)[number];
+export type PhotoPatch = Partial<Record<EditField, string>>;
+export type PhotoChange = { handle: string; patch: PhotoPatch };
+
+/** Handles that exist in content/, for validating an edit. */
+export type KnownHandles = {
+  camera: string[];
+  lens: string[];
+  film: string[];
+  format: string[];
+  plant: string[];
 };

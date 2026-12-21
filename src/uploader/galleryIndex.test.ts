@@ -123,4 +123,15 @@ describe("buildGalleryIndex", () => {
     expect(result[1].usage).toEqual([]);
     expect(result[1].gear).toEqual(["cam", "lens"]);
   });
+
+  it("exposes which slot each frontmatter link fills", () => {
+    const [photo] = buildGalleryIndex({
+      photos: [
+        { handle: "photo-2025-01-01-001", kind: "photography", date: "2025-01-01", source: "s", alt: "",
+          camera: "f2", lens: "l", film: "g", format: "full" },
+      ],
+      files: {}, gear: [], plants: [], posts: [],
+    });
+    expect(photo.fields).toEqual({ camera: "f2", lens: "l", film: "g", format: "full" });
+  });
 });
