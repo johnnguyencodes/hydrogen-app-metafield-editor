@@ -1,3 +1,4 @@
+import { normalizeAperture, normalizeShutter } from "./exposure";
 import { EDIT_FIELDS, type KnownHandles, type PhotoChange } from "./galleryTypes";
 
 export class EditError extends Error {
@@ -38,6 +39,7 @@ export function validateEdit(input: unknown, known: KnownHandles): PhotoChange[]
       return fail("patch: expected at least one field");
     }
     let ok = true;
+    const clean: Record<string, string> = {};
     for (const [field, value] of Object.entries(patch)) {
       if (!(EDIT_FIELDS as readonly string[]).includes(field)) {
         fail(`${field}: unknown field`);
@@ -45,6 +47,10 @@ export function validateEdit(input: unknown, known: KnownHandles): PhotoChange[]
       } else if (typeof value !== "string") {
         fail(`${field}: must be a string`);
         ok = false;
+      } else if (field === "aperture" || field === "shutter") {
+        const r = (field === "aperture" ? normalizeAperture : normalizeShutter)(value);
+        if (r.ok) clean[field] = r.value ?? "";
+        else fail(`${field}: ${r.error}`), (ok = false);
       } else if (field === "alt") {
         if (/[\r\n]/.test(value)) fail("alt: must be one line"), (ok = false);
         else if (value.length > MAX_ALT) fail(`alt: at most ${MAX_ALT} characters`), (ok = false);
@@ -53,7 +59,7 @@ export function validateEdit(input: unknown, known: KnownHandles): PhotoChange[]
         ok = false;
       }
     }
-    if (ok) result.push({ handle, patch: patch as PhotoChange["patch"] });
+    if (ok) result.push({ handle, patch: { ...(patch as PhotoChange["patch"]), ...clean } });
   });
   if (errors.length > 0) throw new EditError(errors);
   return result;

@@ -22,6 +22,9 @@ export type GalleryPhoto = {
   kind: "photography" | "plant";
   /** The photo's own frontmatter links (which slot each handle fills), for editing. */
   fields: { camera?: string; lens?: string; film?: string; format?: string; plant?: string };
+  /** Hand-typed camera settings, in the schema's format (f/2.8, 1/125, 2s). */
+  aperture?: string;
+  shutter?: string;
   /** Plant handles: the photo's own plant plus plants whose journal or carousel use it. */
   plants: string[];
   /** Gear handles: the photo's camera/lens/film/format plus gear whose main_photo it is. */
@@ -42,6 +45,8 @@ export type GalleryInput = {
     film?: string;
     format?: string;
     plant?: string;
+    aperture?: string;
+    shutter?: string;
   }[];
   /** handle -> .md path relative to the repo root */
   files: Record<string, string>;
@@ -67,8 +72,18 @@ export type GalleryFilter = {
 };
 
 /** Fields the gallery may edit. Date is deliberately absent: it is part of the handle. */
-export const EDIT_FIELDS = ["alt", "camera", "lens", "film", "format", "plant"] as const;
+export const EDIT_FIELDS = [
+  "alt",
+  "camera",
+  "lens",
+  "film",
+  "format",
+  "plant",
+  "aperture",
+  "shutter",
+] as const;
 export type EditField = (typeof EDIT_FIELDS)[number];
+/** In a patch, "" for aperture or shutter removes the key from the file. */
 export type PhotoPatch = Partial<Record<EditField, string>>;
 export type PhotoChange = { handle: string; patch: PhotoPatch };
 

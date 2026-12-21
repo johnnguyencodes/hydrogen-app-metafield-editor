@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { GEAR_TYPES } from "../../schema/definitions";
 import { loadGear, type Gear } from "../content/gear";
+import { APERTURE_VALUES, SHUTTER_VALUES, normalizeAperture, normalizeShutter } from "./exposure";
 import { groupGearByMount } from "./gearGroups";
 import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
@@ -84,6 +85,18 @@ function gearGroups(all: Gear[]) {
   };
 }
 
+/** The dropdown lists for aperture and shutter, so the page does not repeat them. */
+const exposureOptions = () => ({ aperture: APERTURE_VALUES, shutter: SHUTTER_VALUES });
+
+/** Checks one typed value (GET /api/exposure?field=aperture&value=2.8) for inline errors. */
+export function checkExposure(query: string): Reply {
+  const params = new URLSearchParams(query);
+  const field = params.get("field");
+  if (field !== "aperture" && field !== "shutter") return fail(400, "field: aperture or shutter");
+  const result = (field === "aperture" ? normalizeAperture : normalizeShutter)(params.get("value") ?? "");
+  return result.ok ? json(200, { value: result.value ?? "" }) : fail(400, result.error);
+}
+
 export function options({ contentRoot }: Roots): Reply {
   const photos = photoMap(loadPhotos(contentRoot));
   const plants = loadPlants(photos, contentRoot).map((plant) => ({
@@ -99,7 +112,7 @@ export function options({ contentRoot }: Roots): Reply {
         .map((g) => ({ handle: g.handle, name: g.display_name, mount: g.mount })),
     ]),
   );
-  return json(200, { plants, gear, groups: gearGroups(all) });
+  return json(200, { plants, gear, groups: gearGroups(all), exposure: exposureOptions() });
 }
 
 /** Everything the gallery shows, built fresh from content/. */
@@ -143,6 +156,7 @@ export function gallery(query: string, { contentRoot }: Roots): Reply {
       type: g.type,
     })),
     groups: gearGroups(gear),
+    exposure: exposureOptions(),
   });
 }
 
@@ -289,6 +303,7 @@ export async function route(
       if (pathname === "/api/inbox") return await inbox(roots);
       if (pathname === "/api/gallery") return gallery(query, roots);
       if (pathname === "/api/options") return options(roots);
+      if (pathname === "/api/exposure") return checkExposure(query);
       if (pathname.startsWith("/media/thumbs/")) {
         let name: string;
         try {
