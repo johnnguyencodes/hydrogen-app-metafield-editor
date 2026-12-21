@@ -114,6 +114,22 @@ describe("GET /api/inbox and /api/options", () => {
   });
 });
 
+describe("GET /api/gallery", () => {
+  it("lists photos with usage and filters by query", async () => {
+    await post({ ...photography, files: [{ file: "a.webp", alt: "x" }, { file: "b.webp" }] });
+    await post({ ...plant, files: [{ file: "c.webp" }], plant: "fern", placement: "carousel" });
+    const all = (await get("/api/gallery")).data;
+    expect(all.total).toBe(3);
+    expect(all.photos[0].file).toMatch(/photos\/2025\/photo-2025-08-22-001\.md$/);
+    expect(all.plants).toEqual(["fern"]);
+    const carousel = (await get("/api/gallery?usage=plant-carousel")).data.photos;
+    expect(carousel.map((p: { plants: string[] }) => p.plants)).toEqual([["fern"]]);
+    expect((await get("/api/gallery?usage=unused")).data.photos).toHaveLength(2);
+    expect((await get("/api/gallery?gear=f2&q=-002")).data.photos).toHaveLength(1);
+    expect((await get("/api/gallery?from=2025-08-23")).data.photos).toHaveLength(1);
+  });
+});
+
 describe("POST /api/assign", () => {
   it("writes three photography files with consecutive handles that parse", async () => {
     const { status, data } = await post(photography);

@@ -40,9 +40,37 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 #panelMsg { margin-top: 10px; color: #b00020; white-space: pre-wrap; }
 #successMsg { margin-top: 10px; color: #1a7f37; }
 #successMsg ul { margin: 4px 0 0; padding-left: 18px; }
+.tabs { display: flex; gap: 4px; padding: 12px 16px 0; max-width: 1280px; margin: 0 auto; }
+.tabs button { border-radius: 6px 6px 0 0; }
+.tabs button[aria-selected=true] { background: #0b6bcb; color: #fff; border-color: #0b6bcb; }
+#galleryTab { max-width: 1280px; margin: 0 auto; padding: 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.filters .field { margin: 0; }
+.filters select, .filters input[type=date], .filters input[type=search] { width: auto; min-width: 140px; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+.filters fieldset { margin: 0; }
+.gcard .meta { font-size: 12px; color: #444; margin-top: 6px; word-break: break-all; }
+.gcard .head { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.gcard .handle { font-weight: 600; font-size: 12px; word-break: break-all; flex: 1; }
+.gcard .copy { padding: 2px 8px; font-size: 12px; }
+.gcard .alt { font-size: 12px; margin-top: 4px; }
+.gcard .alt.none { color: #888; font-style: italic; }
+.tag { display: inline-block; font-size: 11px; background: #e6eefb; border-radius: 10px; padding: 1px 7px; margin: 2px 3px 0 0; }
+.tag.unused { background: #eee; color: #666; }
+#lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; color: #fff; padding: 16px; }
+#lightbox[hidden] { display: none; }
+#lightbox img { max-width: 100%; max-height: 78vh; object-fit: contain; }
+#lightbox .cap { margin-top: 10px; text-align: center; max-width: 900px; font-size: 13px; }
+#lightbox .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; padding: 12px 14px; }
+#lightbox .prev { left: 12px; } #lightbox .next { right: 12px; }
+#lightbox .close { position: absolute; top: 12px; right: 12px; }
 </style>
 </head>
 <body>
+<nav class="tabs" role="tablist">
+  <button type="button" role="tab" id="tabUpload" aria-selected="true">Upload</button>
+  <button type="button" role="tab" id="tabGallery" aria-selected="false">Gallery</button>
+</nav>
+<div id="uploadTab">
 <div class="wrap">
 <main>
   <h1>Unassigned photos</h1>
@@ -97,6 +125,40 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
     <div id="successMsg" hidden></div>
   </form>
 </aside>
+</div>
+</div>
+<div id="galleryTab" hidden>
+  <h1>Gallery</h1>
+  <form class="filters" id="gFilters" autocomplete="off">
+    <fieldset id="gUsage">
+      <legend>Where it is used</legend>
+      <div class="radios">
+        <label><input type="checkbox" value="gear"> gear pages</label>
+        <label><input type="checkbox" value="blog"> blog posts</label>
+        <label><input type="checkbox" value="photo-journal"> photo journal</label>
+        <label><input type="checkbox" value="plant-journal"> plant journals</label>
+        <label><input type="checkbox" value="plant-carousel"> plant carousels</label>
+        <label><input type="checkbox" value="unused"> unused</label>
+      </div>
+    </fieldset>
+    <div class="field"><label for="gPlant">Plant</label><select id="gPlant"></select></div>
+    <div class="field"><label for="gGear">Gear</label><select id="gGear"></select></div>
+    <div class="field"><label for="gFrom">From</label><input type="date" id="gFrom"></div>
+    <div class="field"><label for="gTo">To</label><input type="date" id="gTo"></div>
+    <div class="field"><label for="gQ">Handle</label><input type="search" id="gQ" placeholder="photo-2025-"></div>
+    <button type="button" id="gReset">Reset</button>
+    <span class="count" id="gCount"></span>
+  </form>
+  <div class="cardErr" id="gErr" role="alert"></div>
+  <div class="grid" id="gGrid" style="grid-template-columns: repeat(auto-fill, minmax(250px, 1fr))"></div>
+  <p class="empty" id="gEmpty" hidden>No photos match.</p>
+</div>
+<div id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
+  <button type="button" class="close" id="lbClose" aria-label="Close">Close</button>
+  <button type="button" class="nav prev" id="lbPrev" aria-label="Previous photo">&lsaquo;</button>
+  <img id="lbImg" alt="">
+  <button type="button" class="nav next" id="lbNext" aria-label="Next photo">&rsaquo;</button>
+  <div class="cap" id="lbCap"></div>
 </div>
 <script>
 "use strict";
@@ -383,6 +445,156 @@ async function loadInbox() {
 
 loadInbox();
 loadOptions();
+</script>
+<script>
+"use strict";
+// Gallery tab (read-only). Filtering happens on the server (/api/gallery);
+// `photos` is the filtered list in display order, which the lightbox follows.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const USAGE_LABEL = { gear: "gear page", blog: "blog post", "photo-journal": "photo journal",
+    "plant-journal": "plant journal", "plant-carousel": "plant carousel" };
+  let photos = [];
+  let lbIndex = -1;
+  let loaded = false;
+  let timer = null;
+
+  function showTab(name) {
+    const gallery = name === "gallery";
+    $("uploadTab").hidden = gallery;
+    $("galleryTab").hidden = !gallery;
+    $("tabUpload").setAttribute("aria-selected", String(!gallery));
+    $("tabGallery").setAttribute("aria-selected", String(gallery));
+    if (gallery && !loaded) { loaded = true; load(); }
+  }
+  $("tabUpload").addEventListener("click", () => showTab("upload"));
+  $("tabGallery").addEventListener("click", () => showTab("gallery"));
+
+  // Shopify's CDN resizes with ?width=; `source` already has a query string.
+  const sized = (src, w) => src + (src.includes("?") ? "&" : "?") + "width=" + w;
+
+  function query() {
+    const p = new URLSearchParams();
+    const usage = [...document.querySelectorAll("#gUsage input:checked")].map((i) => i.value);
+    if (usage.length) p.set("usage", usage.join(","));
+    for (const [key, id] of [["plant", "gPlant"], ["gear", "gGear"], ["from", "gFrom"], ["to", "gTo"], ["q", "gQ"]]) {
+      if ($(id).value) p.set(key, $(id).value);
+    }
+    return p.toString();
+  }
+
+  function fill(sel, items, label) {
+    const prev = sel.value;
+    sel.textContent = "";
+    const any = document.createElement("option");
+    any.value = ""; any.textContent = label;
+    sel.append(any);
+    for (const [value, text] of items) {
+      const o = document.createElement("option");
+      o.value = value; o.textContent = text;
+      sel.append(o);
+    }
+    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  }
+
+  function tagsFor(photo, parent) {
+    if (photo.usage.length === 0) {
+      const t = document.createElement("span");
+      t.className = "tag unused"; t.textContent = "unused";
+      parent.append(t);
+    }
+    for (const u of photo.usage) {
+      const t = document.createElement("span");
+      t.className = "tag"; t.textContent = USAGE_LABEL[u.type] + ": " + u.ref;
+      parent.append(t);
+    }
+  }
+
+  function cardFor(photo, index) {
+    const card = document.createElement("div");
+    card.className = "card gcard";
+    card.dataset.handle = photo.handle;
+    const img = document.createElement("img");
+    img.src = sized(photo.source, 360);
+    img.alt = photo.alt || photo.handle;
+    img.loading = "lazy";
+    img.tabIndex = 0;
+    img.addEventListener("click", () => openLightbox(index));
+    img.addEventListener("keydown", (e) => { if (e.key === "Enter") openLightbox(index); });
+    const head = document.createElement("div");
+    head.className = "head";
+    const handle = document.createElement("span");
+    handle.className = "handle"; handle.textContent = photo.handle;
+    const copy = document.createElement("button");
+    copy.type = "button"; copy.className = "copy"; copy.textContent = "Copy";
+    copy.setAttribute("aria-label", "Copy handle " + photo.handle);
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(photo.handle); copy.textContent = "Copied"; }
+      catch { copy.textContent = "Failed"; }
+      setTimeout(() => { copy.textContent = "Copy"; }, 1200);
+    });
+    head.append(handle, copy);
+    const meta = document.createElement("div");
+    meta.className = "meta"; meta.textContent = photo.file + " \u00b7 " + photo.date;
+    const alt = document.createElement("div");
+    alt.className = "alt" + (photo.alt ? "" : " none");
+    alt.textContent = photo.alt || "(no alt text)";
+    const tags = document.createElement("div");
+    tagsFor(photo, tags);
+    card.append(img, head, meta, alt, tags);
+    return card;
+  }
+
+  async function load() {
+    $("gErr").textContent = "";
+    try {
+      const res = await fetch("/api/gallery?" + query());
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
+      photos = data.photos;
+      fill($("gPlant"), data.plants.map((h) => [h, h]), "All plants");
+      fill($("gGear"), data.gear.map((g) => [g.handle, g.name + " (" + g.handle + ")"]), "All gear");
+      const grid = $("gGrid");
+      grid.textContent = "";
+      photos.forEach((p, i) => grid.append(cardFor(p, i)));
+      $("gCount").textContent = photos.length + " of " + data.total + " photos";
+      $("gEmpty").hidden = photos.length > 0;
+    } catch (err) {
+      $("gErr").textContent = String(err.message || err);
+    }
+  }
+
+  function reload(delay) { clearTimeout(timer); timer = setTimeout(load, delay); }
+  $("gFilters").addEventListener("change", () => reload(0));
+  $("gQ").addEventListener("input", () => reload(250));
+  $("gFilters").addEventListener("submit", (e) => e.preventDefault());
+  $("gReset").addEventListener("click", () => { $("gFilters").reset(); load(); });
+
+  function openLightbox(i) {
+    if (i < 0 || i >= photos.length) return;
+    lbIndex = i;
+    const p = photos[i];
+    $("lbImg").src = sized(p.source, 1600);
+    $("lbImg").alt = p.alt || p.handle;
+    $("lbCap").textContent = p.handle + " \u00b7 " + p.date + " \u00b7 " + (i + 1) + " / " + photos.length
+      + (p.alt ? " \u00b7 " + p.alt : "");
+    $("lbPrev").disabled = i === 0;
+    $("lbNext").disabled = i === photos.length - 1;
+    $("lightbox").hidden = false;
+    $("lbClose").focus();
+  }
+  function closeLightbox() { $("lightbox").hidden = true; $("lbImg").removeAttribute("src"); lbIndex = -1; }
+  $("lbPrev").addEventListener("click", () => openLightbox(lbIndex - 1));
+  $("lbNext").addEventListener("click", () => openLightbox(lbIndex + 1));
+  $("lbClose").addEventListener("click", closeLightbox);
+  $("lightbox").addEventListener("click", (e) => { if (e.target === $("lightbox")) closeLightbox(); });
+  document.addEventListener("keydown", (e) => {
+    if ($("lightbox").hidden) return;
+    if (e.key === "Escape") closeLightbox();
+    else if (e.key === "ArrowLeft") openLightbox(lbIndex - 1);
+    else if (e.key === "ArrowRight") openLightbox(lbIndex + 1);
+  });
+})();
 </script>
 </body>
 </html>
