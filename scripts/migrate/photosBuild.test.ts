@@ -91,6 +91,25 @@ describe("buildPhotos photography", () => {
     expect(photo).not.toHaveProperty("iso");
   });
 
+  it("carries iso-prefixed ISO for digital photos without touching the film handle", () => {
+    const result = buildPhotos(
+      [
+        photoSource({
+          date: "2025-10-25",
+          index: "001",
+          cameraBody: "nikon-d850",
+          lens: "x",
+          filmStockBrand: "45mp",
+          filmFormat: "full-frame",
+          isoNumber: "iso-64",
+        }),
+      ],
+      [],
+    );
+    expect(result.photos[0].iso).toBe("64");
+    expect(result.photos[0].film).toBe("45mp");
+  });
+
   it("records missing gear problems but still includes the photo", () => {
     const result = buildPhotos(
       [

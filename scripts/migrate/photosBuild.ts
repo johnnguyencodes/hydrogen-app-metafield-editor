@@ -97,12 +97,14 @@ export function buildPhotos(
       }
     }
 
-    const iso = meta.isoNumber;
-    if (typeof iso === "string" && /^\d+$/.test(iso) && Number(iso) > 0) {
+    // Digital photos carry "iso-64" in the source, film photos a bare "400".
+    const rawIso = typeof meta.isoNumber === "string" ? meta.isoNumber.replace(/^iso-/, "") : undefined;
+    const iso = rawIso;
+    if (iso !== undefined && /^\d+$/.test(iso) && Number(iso) > 0) {
       photo.iso = iso;
-      // Film stock handles in Shopify carry the ISO ("fujifilm-400"), while the
+      // Digital ("45mp") has no ISO-suffixed stock handle. Film stock handles in Shopify carry the ISO ("fujifilm-400"), while the
       // source only has the brand ("fujifilm") plus a separate ISO.
-      if (photo.film !== undefined && !photo.film.endsWith(`-${iso}`)) {
+      if (photo.film !== undefined && photo.film !== "45mp" && !photo.film.endsWith(`-${iso}`)) {
         photo.film = `${photo.film}-${iso}`;
       }
     }
