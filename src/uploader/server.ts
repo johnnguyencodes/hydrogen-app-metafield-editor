@@ -8,6 +8,7 @@ import { GEAR_TYPES } from "../../schema/definitions";
 import { loadGear, type Gear } from "../content/gear";
 import { APERTURE_VALUES, SHUTTER_VALUES, normalizeAperture, normalizeShutter } from "./exposure";
 import { groupGearByMount } from "./gearGroups";
+import { withThemeBootstrap } from "./themeBootstrap";
 import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
 import { loadPosts } from "../content/posts";
@@ -277,7 +278,7 @@ export function index(file: string = INDEX_HTML): Reply {
   return {
     status: 200,
     type: "text/html; charset=utf-8",
-    body: existsSync(file) ? readFileSync(file) : "<p>Uploader server is running.</p>\n",
+    body: existsSync(file) ? withThemeBootstrap(readFileSync(file, "utf8")) : "<p>Uploader server is running.</p>\n",
   };
 }
 
