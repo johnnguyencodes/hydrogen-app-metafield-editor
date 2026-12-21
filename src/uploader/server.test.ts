@@ -480,3 +480,14 @@ describe("push routes", () => {
     expect((await route("GET", "/api/push/apply", "", roots, service)).status).toBe(404);
   });
 });
+
+describe("theme bootstrap in the page", () => {
+  it("injects the theme script into the page head", async () => {
+    const reply = await route("GET", "/", "", roots);
+    const html = String(reply.body);
+    expect(html).toContain("window.uploaderTheme");
+    expect(html).not.toContain("<!--THEME_BOOTSTRAP-->");
+    expect(html).toContain('id="tabSettings"');
+    expect(html).not.toMatch(/transit/i);
+  });
+});

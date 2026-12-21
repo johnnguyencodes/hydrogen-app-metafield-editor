@@ -1,61 +1,69 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!--THEME_BOOTSTRAP-->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Uploader</title>
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #1a1a1a; background: #f5f5f5; }
-:focus-visible { outline: 2px solid #0b6bcb; outline-offset: 2px; }
+:root { color-scheme: dark; --bg: #111111; --accent: #3d6af2; --sub: #999999; --text: #eeeeee; --on-accent: #ffffff;
+  --panel: color-mix(in srgb, var(--bg), var(--text) 6%); --field: color-mix(in srgb, var(--bg), var(--text) 8%);
+  --btn: color-mix(in srgb, var(--bg), var(--text) 12%); --btn-hi: color-mix(in srgb, var(--bg), var(--text) 19%);
+  --soft: color-mix(in srgb, var(--text), var(--bg) 20%);
+  --line: color-mix(in srgb, var(--bg), var(--text) 18%); --line-strong: color-mix(in srgb, var(--bg), var(--text) 32%);
+  --accent-soft: color-mix(in srgb, var(--bg), var(--accent) 35%); --link: color-mix(in srgb, var(--accent), var(--text) 45%);
+  --danger: color-mix(in srgb, #e5484d, var(--text) 30%); --ok: color-mix(in srgb, #2da44e, var(--text) 30%); }
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wrap { display: flex; align-items: flex-start; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
 main { flex: 1; min-width: 0; }
 h1 { font-size: 18px; margin: 0 0 12px; }
 .toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
-button { font: inherit; padding: 6px 10px; border: 1px solid #999; border-radius: 6px; background: #fff; cursor: pointer; }
-button:hover:not(:disabled) { background: #eee; }
+button { font: inherit; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--btn); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { background: var(--btn-hi); }
 button:disabled { opacity: .5; cursor: default; }
-.count { margin-left: auto; color: #555; }
+.count { margin-left: auto; color: var(--soft); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
-.card { background: #fff; border: 2px solid #ddd; border-radius: 8px; padding: 8px; min-width: 0; }
-.card.selected { border-color: #0b6bcb; background: #eef6ff; }
-.card img { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 4px; cursor: pointer; background: #eee; }
+.card { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
+.card.selected { border-color: var(--accent); background: var(--accent-soft); }
+.card img { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 4px; cursor: pointer; background: var(--field); }
 .fileLabel { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; word-break: break-all; }
 .fileLabel input { flex: 0 0 auto; }
 .altWrap { margin-top: 6px; }
-.altWrap label { display: block; font-size: 12px; color: #444; margin-bottom: 2px; }
-.altWrap input { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; }
-.cardErr { color: #b00020; font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
-.empty { color: #555; padding: 24px 0; }
-aside { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 14px; }
-fieldset { border: 1px solid #ddd; border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; min-width: 0; }
+.altWrap label { display: block; font-size: 12px; color: var(--soft); margin-bottom: 2px; }
+.altWrap input { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); }
+.cardErr { color: var(--danger); font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
+.empty { color: var(--soft); padding: 24px 0; }
+aside { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; min-width: 0; }
 legend { font-size: 12px; padding: 0 4px; }
 .field { margin-bottom: 8px; }
-.field label { display: block; font-size: 12px; color: #444; margin-bottom: 2px; }
-select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+.field label { display: block; font-size: 12px; color: var(--soft); margin-bottom: 2px; }
+select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); }
 .radios { display: flex; gap: 12px; flex-wrap: wrap; }
 .radios label { display: flex; gap: 4px; align-items: center; }
-#save { width: 100%; font-weight: 600; background: #0b6bcb; color: #fff; border-color: #0b6bcb; }
-#save:hover:not(:disabled) { background: #095aa8; }
-#panelMsg { margin-top: 10px; color: #b00020; white-space: pre-wrap; }
-#successMsg { margin-top: 10px; color: #1a7f37; }
+#save { width: 100%; font-weight: 600; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+#save:hover:not(:disabled) { background: color-mix(in srgb, var(--accent), var(--on-accent) 14%); }
+#panelMsg { margin-top: 10px; color: var(--danger); white-space: pre-wrap; }
+#successMsg { margin-top: 10px; color: var(--ok); }
 #successMsg ul { margin: 4px 0 0; padding-left: 18px; }
 .tabs { display: flex; gap: 4px; padding: 12px 16px 0; max-width: 1280px; margin: 0 auto; }
 .tabs button { border-radius: 6px 6px 0 0; }
-.tabs button[aria-selected=true] { background: #0b6bcb; color: #fff; border-color: #0b6bcb; }
+.tabs button[aria-selected=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 #galleryTab { max-width: 1280px; margin: 0 auto; padding: 16px; }
-.filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 .filters .field { margin: 0; }
-.filters select, .filters input[type=date], .filters input[type=search] { width: auto; min-width: 140px; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; }
+.filters select, .filters input[type=date], .filters input[type=search] { width: auto; min-width: 140px; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); }
 .filters fieldset { margin: 0; }
-.gcard .meta { font-size: 12px; color: #444; margin-top: 6px; word-break: break-all; }
+.gcard .meta { font-size: 12px; color: var(--soft); margin-top: 6px; word-break: break-all; }
 .gcard .head { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .gcard .handle { font-weight: 600; font-size: 12px; word-break: break-all; flex: 1; }
 .gcard .copy { padding: 2px 8px; font-size: 12px; }
 .gcard .alt { font-size: 12px; margin-top: 4px; }
-.gcard .alt.none { color: #888; font-style: italic; }
-.tag { display: inline-block; font-size: 11px; background: #e6eefb; border-radius: 10px; padding: 1px 7px; margin: 2px 3px 0 0; }
-.tag.unused { background: #eee; color: #666; }
+.gcard .alt.none { color: var(--sub); font-style: italic; }
+.tag { display: inline-block; font-size: 11px; background: var(--accent-soft); color: var(--text); border-radius: 10px; padding: 1px 7px; margin: 2px 3px 0 0; }
+.tag.unused { background: var(--btn); color: var(--soft); }
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; color: #fff; padding: 16px; }
 #lightbox[hidden] { display: none; }
 #lightbox img { max-width: 100%; max-height: 78vh; object-fit: contain; }
@@ -63,46 +71,55 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 #lightbox .nav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px; padding: 12px 14px; }
 #lightbox .prev { left: 12px; } #lightbox .next { right: 12px; }
 #lightbox .close { position: absolute; top: 12px; right: 12px; }
-#gPanel { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 14px; }
+#gPanel { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
 .gcard .select { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; }
-.gcard .altEdit { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; margin-top: 4px; }
+.gcard .altEdit { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); margin-top: 4px; }
 .exp { margin-top: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .exp[hidden] { display: none; }
-.expField { min-width: 0; font-size: 12px; color: #444; }
-.expField select, .expField input { width: 100%; font: inherit; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; margin-top: 2px; box-sizing: border-box; }
+.expField { min-width: 0; font-size: 12px; color: var(--soft); }
+.expField select, .expField input { width: 100%; font: inherit; padding: 3px 4px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); margin-top: 2px; box-sizing: border-box; }
 .expField input[hidden] { display: none; }
-.expField .expErr { color: #b00020; margin-top: 2px; }
-.expField input.bad { border-color: #b00020; }
-.summary { font-size: 12px; color: #333; margin-top: 6px; line-height: 1.35; overflow-wrap: anywhere; }
-.summary.none { color: #888; font-style: italic; }
-.summary b { font-weight: 600; color: #555; }
+.expField .expErr { color: var(--danger); margin-top: 2px; }
+.expField input.bad { border-color: var(--danger); }
+.summary { font-size: 12px; color: var(--soft); margin-top: 6px; line-height: 1.35; overflow-wrap: anywhere; }
+.summary.none { color: var(--sub); font-style: italic; }
+.summary b { font-weight: 600; color: var(--soft); }
 .expPanel { margin-bottom: 8px; }
 .expPanel button { margin-top: 4px; }
-.saveState { font-size: 12px; color: #555; }
-.saveState.saved { color: #1a7f37; } .saveState.error { color: #b00020; }
-.roDate { font-size: 13px; color: #333; }
-.skipNote { font-size: 12px; color: #555; margin-bottom: 8px; }
-#pushBox { background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.saveState { font-size: 12px; color: var(--soft); }
+.saveState.saved { color: var(--ok); } .saveState.error { color: var(--danger); }
+.roDate { font-size: 13px; color: var(--soft); }
+.skipNote { font-size: 12px; color: var(--soft); margin-bottom: 8px; }
+#pushBox { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 #pushBox h2 { font-size: 14px; margin: 0 0 6px; }
-#pushBox .note { font-size: 12px; color: #555; margin: 6px 0 0; }
+#pushBox .note { font-size: 12px; color: var(--soft); margin: 6px 0 0; }
 #pushBtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#pushStopped, .pushWarn { color: #b00020; white-space: pre-wrap; margin-top: 8px; }
+#pushStopped, .pushWarn { color: var(--danger); white-space: pre-wrap; margin-top: 8px; }
 #pushCounts { margin-top: 8px; font-weight: 600; }
 #pushList { list-style: none; padding: 0; margin: 6px 0 0; font-size: 13px; }
 #pushList li { padding: 2px 0; }
 #pushList .act { display: inline-block; min-width: 92px; font-weight: 600; font-size: 12px; }
-#pushList .act.refuse, #pushList .act.conflict, #pushList .act.error { color: #b00020; }
-#pushList .act.create, #pushList .act.update { color: #1a7f37; }
-#pushList .act.skip, #pushList .act.orphan, #pushList .act.adopt-needed { color: #666; }
-#pushList pre { margin: 2px 0 4px 96px; font-size: 12px; background: #f6f6f6; padding: 4px 6px; overflow: auto; }
+#pushList .act.refuse, #pushList .act.conflict, #pushList .act.error { color: var(--danger); }
+#pushList .act.create, #pushList .act.update { color: var(--ok); }
+#pushList .act.skip, #pushList .act.orphan, #pushList .act.adopt-needed { color: var(--sub); }
+#pushList pre { margin: 2px 0 4px 96px; font-size: 12px; background: var(--field); padding: 4px 6px; overflow: auto; }
 #pushResult { margin-top: 8px; white-space: pre-wrap; }
-#pushResult .ok { color: #1a7f37; } #pushResult .bad { color: #b00020; }
+#pushResult .ok { color: var(--ok); } #pushResult .bad { color: var(--danger); }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-top: 8px; }
+.theme { display: flex; align-items: center; gap: 6px; border: 2px solid transparent; border-radius: 10px; padding: 10px; text-align: left; }
+.theme span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.theme i { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.theme[aria-pressed=true] { border-color: var(--accent); }
+#settingsTab { max-width: 1280px; margin: 0 auto; padding: 16px; }
+#settingsTab h2 { font-size: 16px; margin: 0; }
+#settingsTab .note { color: var(--soft); margin: 4px 0 0; }
 </style>
 </head>
 <body>
 <nav class="tabs" role="tablist">
   <button type="button" role="tab" id="tabUpload" aria-selected="true">Upload</button>
   <button type="button" role="tab" id="tabGallery" aria-selected="false">Gallery</button>
+  <button type="button" role="tab" id="tabSettings" aria-selected="false">Settings</button>
 </nav>
 <div id="uploadTab">
 <div class="wrap">
@@ -237,6 +254,11 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
   </div>
 </aside>
 </div>
+</div>
+<div id="settingsTab" hidden>
+  <h2>Colour theme</h2>
+  <p class="note">Applies to every tab straight away and is remembered in this browser.</p>
+  <div class="themes" id="themes" role="group" aria-label="Colour theme"></div>
 </div>
 <div id="lightbox" role="dialog" aria-modal="true" aria-label="Photo" hidden>
   <button type="button" class="close" id="lbClose" aria-label="Close">Close</button>
@@ -783,15 +805,18 @@ loadOptions();
   let timer = null;
 
   function showTab(name) {
-    const gallery = name === "gallery";
-    $("uploadTab").hidden = gallery;
+    const gallery = name === "gallery", settings = name === "settings";
+    $("uploadTab").hidden = gallery || settings;
     $("galleryTab").hidden = !gallery;
-    $("tabUpload").setAttribute("aria-selected", String(!gallery));
+    $("settingsTab").hidden = !settings;
+    $("tabUpload").setAttribute("aria-selected", String(name === "upload"));
     $("tabGallery").setAttribute("aria-selected", String(gallery));
+    $("tabSettings").setAttribute("aria-selected", String(settings));
     if (gallery && !loaded) { loaded = true; load(); }
   }
   $("tabUpload").addEventListener("click", () => showTab("upload"));
   $("tabGallery").addEventListener("click", () => showTab("gallery"));
+  $("tabSettings").addEventListener("click", () => showTab("settings"));
 
   // Shopify's CDN resizes with ?width=; `source` already has a query string.
   const sized = (src, w) => src + (src.includes("?") ? "&" : "?") + "width=" + w;
@@ -1210,6 +1235,29 @@ loadOptions();
     } catch (err) { stopped(String(err)); }
     finally { preview.disabled = false; if ($("pushState").textContent.startsWith("Applying")) $("pushState").textContent = ""; }
   });
+})();
+</script>
+<script>
+"use strict";
+// Settings tab: colour theme picker. window.uploaderTheme comes from the inline script in <head>.
+(function () {
+  const api = window.uploaderTheme, box = document.getElementById("themes");
+  if (!api) { box.textContent = "Themes are unavailable."; return; }
+  function render() {
+    box.textContent = "";
+    for (const t of api.themes) {
+      const b = document.createElement("button"), name = document.createElement("span");
+      b.type = "button"; b.className = "theme";
+      b.style.background = t.bg; b.style.color = t.text;
+      b.setAttribute("aria-pressed", String(t.id === api.current()));
+      name.textContent = (t.id === api.current() ? "\u2713 " : "") + t.label;
+      b.appendChild(name);
+      for (const c of [t.accent, t.sub, t.text]) { const d = document.createElement("i"); d.style.background = c; b.appendChild(d); }
+      b.addEventListener("click", () => { api.set(t.id); render(); });
+      box.appendChild(b);
+    }
+  }
+  render();
 })();
 </script>
 </body>
