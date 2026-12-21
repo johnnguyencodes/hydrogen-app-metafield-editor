@@ -132,11 +132,6 @@ export const METAOBJECT_DEFINITIONS: MetaobjectDef[] = [
       text("iso"),
       text("aperture"),
       text("shutterspeed"),
-      // Legacy: replaced by image/kind. Drop after P5 photos-query-pagination.
-      { key: "image_url", type: "url" },
-      { key: "image_width", type: "number_integer" },
-      { key: "image_height", type: "number_integer" },
-      text("file_type"),
     ],
   },
   ...gear,
@@ -199,8 +194,6 @@ export const KEPT_PRODUCT_KEYS = [
   "watering-frequency",
   "llifle-database-link",
 ];
-/** Deleted by hand in P6, never by this script. */
-export const DEPRECATED_PRODUCT_KEYS = ["images", "journal"];
 
 // Tailwind only generates classes it finds in source, so the storefront mirrors
 // this map (app/lib/masonryPresets.ts) and Shopify stores only the names.

@@ -8,6 +8,7 @@
     "prepare-images": "tsx src/media/prepare.ts",
     "uploader": "tsx src/uploader/server.ts",
     "definitions": "tsx src/definitions.ts",
+    "cleanup-old-fields": "tsx scripts/cleanup/oldFields.ts",
     "build": "tsc -b",
     "sync": "tsx src/storeSync.ts",
     "push": "tsx src/push.ts",
