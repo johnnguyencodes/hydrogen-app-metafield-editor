@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, rename } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
@@ -13,7 +13,16 @@ import { DEFAULT_CONTENT_ROOT, listMarkdown } from "../content/shared";
 import { readExifSuggestions } from "../media/prepare";
 import { buildGalleryIndex } from "./galleryIndex";
 import { filterGallery } from "./galleryFilter";
-import { USAGE_TYPES, type GalleryFilter, type UsageType } from "./galleryTypes";
+import {
+  USAGE_TYPES,
+  type EditField,
+  type GalleryFilter,
+  type PhotoChange,
+  type PhotoPatch,
+  type UsageType,
+} from "./galleryTypes";
+import { editPhotoFile } from "./photoEdit";
+import { EditError, validateEdit } from "./validateEdit";
 import { assign, AssignError, isReadyFile, sourceOf, type Roots } from "./assign";
 
 export const HOST = "127.0.0.1";
@@ -64,9 +73,8 @@ export function options({ contentRoot }: Roots): Reply {
   return json(200, { plants, gear });
 }
 
-/** Every photo with its usage, filtered by the query string (read-only). */
-export function gallery(query: string, { contentRoot }: Roots): Reply {
-  const params = new URLSearchParams(query);
+/** Everything the gallery shows, built fresh from content/. */
+function galleryData(contentRoot: string) {
   const photos = loadPhotos(contentRoot);
   const map = photoMap(photos);
   const plants = loadPlants(map, contentRoot);
@@ -76,7 +84,13 @@ export function gallery(query: string, { contentRoot }: Roots): Reply {
   for (const rel of listMarkdown(contentRoot, "photos", { recursive: true })) {
     files[path.posix.basename(rel, ".md")] = path.join(contentRoot, rel);
   }
-  const all = buildGalleryIndex({ photos, files, gear, plants, posts });
+  return { gear, plants, index: buildGalleryIndex({ photos, files, gear, plants, posts }) };
+}
+
+/** Every photo with its usage, filtered by the query string (read-only). */
+export function gallery(query: string, { contentRoot }: Roots): Reply {
+  const params = new URLSearchParams(query);
+  const { gear, plants, index: all } = galleryData(contentRoot);
 
   const allowed = new Set<string>([...USAGE_TYPES, "unused"]);
   const usage = (params.get("usage") ?? "")
@@ -94,8 +108,85 @@ export function gallery(query: string, { contentRoot }: Roots): Reply {
     total: all.length,
     photos: filterGallery(all, filter),
     plants: plants.map((p) => p.handle),
-    gear: gear.map((g) => ({ handle: g.handle, name: g.display_name })),
+    gear: gear.map((g) => ({
+      handle: g.handle,
+      name: g.display_name,
+      type: g.type,
+    })),
   });
+}
+
+const PLANT_FIELDS: EditField[] = ["plant"];
+const GEAR_FIELDS: EditField[] = ["camera", "lens", "film", "format"];
+
+/**
+ * Edits photo .md files (alt, gear, plant). Gear only applies to photography
+ * photos and plant only to plant photos; other fields are skipped and reported.
+ * Writes nothing unless every change is valid. Never pushes.
+ */
+export function editPhotos(body: string, { contentRoot }: Roots): Reply {
+  let input: unknown;
+  try {
+    input = JSON.parse(body);
+  } catch {
+    return fail(400, "body is not valid JSON");
+  }
+  const { gear, plants, index } = galleryData(contentRoot);
+  const ofType = (type: string) => gear.filter((g) => g.type === type).map((g) => g.handle);
+  let changes: PhotoChange[];
+  try {
+    changes = validateEdit(input, {
+      camera: ofType("camerabody"),
+      lens: ofType("lens"),
+      film: ofType("filmstock"),
+      format: ofType("filmformat"),
+      plant: plants.map((p) => p.handle),
+    });
+  } catch (err) {
+    if (err instanceof EditError) return fail(400, ...err.errors);
+    throw err;
+  }
+
+  const byHandle = new Map(index.map((p) => [p.handle, p]));
+  const writes: { file: string; text: string }[] = [];
+  const skipped: { handle: string; fields: string[] }[] = [];
+  const errors: string[] = [];
+  for (const { handle, patch } of changes) {
+    const photo = byHandle.get(handle);
+    if (!photo || !photo.file) {
+      errors.push(`${handle}: unknown photo`);
+      continue;
+    }
+    const drop = photo.kind === "plant" ? GEAR_FIELDS : PLANT_FIELDS;
+    const kept: PhotoPatch = { ...patch };
+    const dropped = drop.filter((f) => kept[f] !== undefined);
+    for (const f of dropped) delete kept[f];
+    if (dropped.length > 0) skipped.push({ handle, fields: dropped });
+    if (Object.keys(kept).length === 0) continue;
+    const full = path.resolve(photo.file);
+    const photosDir = path.resolve(contentRoot, "photos") + path.sep;
+    if (!full.startsWith(photosDir)) {
+      errors.push(`${handle}: file is outside content/photos`);
+      continue;
+    }
+    const before = readFileSync(full, "utf8");
+    try {
+      const text = editPhotoFile(before, kept);
+      if (text !== before) writes.push({ file: full, text });
+    } catch (err) {
+      errors.push(`${handle}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if (errors.length > 0) return fail(400, ...errors);
+
+  for (const { file, text } of writes) {
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, text);
+    renameSync(tmp, file);
+  }
+  const fresh = galleryData(contentRoot).index;
+  const touched = new Set(changes.map((c) => c.handle));
+  return json(200, { photos: fresh.filter((p) => touched.has(p.handle)), skipped });
 }
 
 /** `name` is the decoded part of the URL after /media/thumbs/. */
@@ -148,6 +239,7 @@ export async function route(
   const [pathname, query = ""] = url.split("?");
   try {
     if (method === "POST" && pathname === "/api/assign") return postAssign(body, roots);
+    if (method === "POST" && pathname === "/api/gallery/edit") return editPhotos(body, roots);
     if (method === "GET") {
       if (pathname === "/") return index();
       if (pathname === "/api/inbox") return await inbox(roots);

@@ -130,6 +130,63 @@ describe("GET /api/gallery", () => {
   });
 });
 
+describe("POST /api/gallery/edit", () => {
+  const edit = async (body: unknown) => {
+    const reply = await route("POST", "/api/gallery/edit", JSON.stringify(body), roots);
+    return { status: reply.status, data: JSON.parse(String(reply.body)) };
+  };
+  const file = (handle: string) =>
+    readFile(join(roots.contentRoot, "photos", handle.slice(6, 10), `${handle}.md`), "utf8");
+  const A = "photo-2025-08-22-001";
+  const B = "photo-2025-08-22-002";
+  const C = "photo-2025-08-24-001";
+
+  beforeEach(async () => {
+    await post({ ...photography, files: [{ file: "a.webp" }, { file: "b.webp" }] });
+    await post({ ...plant, files: [{ file: "c.webp" }], plant: "fern", placement: "carousel" });
+  });
+
+  it("edits alt and shared gear, leaving other bytes and skipping the wrong kind", async () => {
+    const before = await file(A);
+    const { status, data } = await edit({
+      changes: [
+        { handle: A, patch: { alt: 'A "quoted": alt', film: "gold" } },
+        { handle: B, patch: { alt: "", camera: "f2" } },
+        { handle: C, patch: { camera: "f2", alt: "leaf" } },
+      ],
+    });
+    expect(status).toBe(200);
+    expect(data.skipped).toEqual([{ handle: C, fields: ["camera"] }]);
+    expect(data.photos.map((p: { alt: string }) => p.alt)).toEqual(['A "quoted": alt', "", "leaf"]);
+    const after = await file(A);
+    expect(after).toBe(before.replace('alt: ""', `alt: 'A "quoted": alt'`));
+    expect(await file(C)).toContain("alt: leaf");
+    expect(await file(C)).not.toContain("camera");
+    expect(loadPhotos(roots.contentRoot).find((p) => p.handle === A)?.alt).toBe('A "quoted": alt');
+  });
+
+  it("changes the plant of a plant photo", async () => {
+    await put("content/plants/ivy/index.md", INDEX.replace("fern", "ivy"));
+    const { status } = await edit({ changes: [{ handle: C, patch: { plant: "ivy" } }] });
+    expect(status).toBe(200);
+    expect(await file(C)).toContain("plant: ivy");
+  });
+
+  it("rejects bad requests and writes nothing", async () => {
+    const before = await file(A);
+    for (const changes of [
+      [{ handle: A, patch: { alt: "x" } }, { handle: B, patch: { camera: "nope" } }],
+      [{ handle: A, patch: { date: "2025-01-01" } }],
+      [{ handle: "photo-2025-08-22-099", patch: { alt: "x" } }],
+      [{ handle: "../../x", patch: { alt: "x" } }],
+    ]) {
+      expect((await edit({ changes })).status).toBe(400);
+    }
+    expect(await file(A)).toBe(before);
+    expect((await route("POST", "/api/gallery/edit", "{", roots)).status).toBe(400);
+  });
+});
+
 describe("POST /api/assign", () => {
   it("writes three photography files with consecutive handles that parse", async () => {
     const { status, data } = await post(photography);

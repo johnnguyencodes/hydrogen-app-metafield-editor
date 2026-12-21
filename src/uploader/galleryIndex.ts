@@ -67,6 +67,11 @@ export function buildGalleryIndex(input: GalleryInput): GalleryPhoto[] {
         alt: photo.alt,
         source: photo.source,
         kind: photo.kind,
+        fields: Object.fromEntries(
+          (["camera", "lens", "film", "format", "plant"] as const)
+            .filter((key) => photo[key] !== undefined)
+            .map((key) => [key, photo[key]]),
+        ),
         gear,
         plants,
         usage,
