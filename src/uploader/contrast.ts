@@ -40,3 +40,16 @@ export function contrastText(background: string): "#000000" | "#ffffff" {
     ? "#ffffff"
     : "#000000";
 }
+
+// Mirrors CSS color-mix(in srgb, base, other <otherPercent>%) for 6-digit hex colours.
+export function mixHex(base: string, other: string, otherPercent: number): string {
+  const a = parseHex(base);
+  const b = parseHex(other);
+  const t = otherPercent / 100;
+  return (
+    "#" +
+    a
+      .map((channel, i) => Math.round(channel * (1 - t) + b[i] * t).toString(16).padStart(2, "0"))
+      .join("")
+  );
+}

@@ -7,13 +7,11 @@
 <title>Uploader</title>
 <style>
 * { box-sizing: border-box; }
-:root { color-scheme: dark; --bg: #111111; --accent: #3d6af2; --sub: #999999; --text: #eeeeee; --on-accent: #ffffff;
+:root { color-scheme: dark; --bg: #111111; --accent: #5a80f4; --sub: #999999; --text: #eeeeee; --danger: #e85d61; --ok: #2da44e; --on-accent: #ffffff;
   --panel: color-mix(in srgb, var(--bg), var(--text) 6%); --field: color-mix(in srgb, var(--bg), var(--text) 8%);
   --btn: color-mix(in srgb, var(--bg), var(--text) 12%); --btn-hi: color-mix(in srgb, var(--bg), var(--text) 19%);
-  --soft: color-mix(in srgb, var(--text), var(--bg) 20%);
   --line: color-mix(in srgb, var(--bg), var(--text) 18%); --line-strong: color-mix(in srgb, var(--bg), var(--text) 32%);
-  --accent-soft: color-mix(in srgb, var(--bg), var(--accent) 35%); --link: color-mix(in srgb, var(--accent), var(--text) 45%);
-  --danger: color-mix(in srgb, #e5484d, var(--text) 30%); --ok: color-mix(in srgb, #2da44e, var(--text) 30%); }
+  --accent-soft: color-mix(in srgb, var(--bg), var(--accent) 25%); --link: color-mix(in srgb, var(--accent), var(--text) 45%); }
 body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: var(--bg); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wrap { display: flex; align-items: flex-start; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
@@ -23,7 +21,7 @@ h1 { font-size: 18px; margin: 0 0 12px; }
 button { font: inherit; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--btn); color: var(--text); cursor: pointer; }
 button:hover:not(:disabled) { background: var(--btn-hi); }
 button:disabled { opacity: .5; cursor: default; }
-.count { margin-left: auto; color: var(--soft); }
+.count { margin-left: auto; color: var(--sub); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .card { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
 .card.selected { border-color: var(--accent); background: var(--accent-soft); }
@@ -31,15 +29,17 @@ button:disabled { opacity: .5; cursor: default; }
 .fileLabel { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; word-break: break-all; }
 .fileLabel input { flex: 0 0 auto; }
 .altWrap { margin-top: 6px; }
-.altWrap label { display: block; font-size: 12px; color: var(--soft); margin-bottom: 2px; }
+.altWrap label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 2px; }
+.card.selected .altWrap label { color: var(--text); }
 .altWrap input { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); }
 .cardErr { color: var(--danger); font-size: 12px; margin-top: 4px; white-space: pre-wrap; }
-.empty { color: var(--soft); padding: 24px 0; }
+.card.selected .cardErr { color: var(--text); }
+.empty { color: var(--sub); padding: 24px 0; }
 aside { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
 fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; min-width: 0; }
 legend { font-size: 12px; padding: 0 4px; }
 .field { margin-bottom: 8px; }
-.field label { display: block; font-size: 12px; color: var(--soft); margin-bottom: 2px; }
+.field label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 2px; }
 select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); }
 .radios { display: flex; gap: 12px; flex-wrap: wrap; }
 .radios label { display: flex; gap: 4px; align-items: center; }
@@ -56,14 +56,14 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 .filters .field { margin: 0; }
 .filters select, .filters input[type=date], .filters input[type=search] { width: auto; min-width: 140px; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); }
 .filters fieldset { margin: 0; }
-.gcard .meta { font-size: 12px; color: var(--soft); margin-top: 6px; word-break: break-all; }
+.gcard .meta { font-size: 12px; color: var(--sub); margin-top: 6px; word-break: break-all; }
 .gcard .head { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .gcard .handle { font-weight: 600; font-size: 12px; word-break: break-all; flex: 1; }
 .gcard .copy { padding: 2px 8px; font-size: 12px; }
 .gcard .alt { font-size: 12px; margin-top: 4px; }
 .gcard .alt.none { color: var(--sub); font-style: italic; }
 .tag { display: inline-block; font-size: 11px; background: var(--accent-soft); color: var(--text); border-radius: 10px; padding: 1px 7px; margin: 2px 3px 0 0; }
-.tag.unused { background: var(--btn); color: var(--soft); }
+.tag.unused { background: var(--field); color: var(--sub); }
 #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; color: #fff; padding: 16px; }
 #lightbox[hidden] { display: none; }
 #lightbox img { max-width: 100%; max-height: 78vh; object-fit: contain; }
@@ -76,23 +76,23 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 .gcard .altEdit { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); margin-top: 4px; }
 .exp { margin-top: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .exp[hidden] { display: none; }
-.expField { min-width: 0; font-size: 12px; color: var(--soft); }
+.expField { min-width: 0; font-size: 12px; color: var(--sub); }
 .expField select, .expField input { width: 100%; font: inherit; padding: 3px 4px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--field); color: var(--text); margin-top: 2px; box-sizing: border-box; }
 .expField input[hidden] { display: none; }
 .expField .expErr { color: var(--danger); margin-top: 2px; }
 .expField input.bad { border-color: var(--danger); }
-.summary { font-size: 12px; color: var(--soft); margin-top: 6px; line-height: 1.35; overflow-wrap: anywhere; }
+.summary { font-size: 12px; color: var(--sub); margin-top: 6px; line-height: 1.35; overflow-wrap: anywhere; }
 .summary.none { color: var(--sub); font-style: italic; }
-.summary b { font-weight: 600; color: var(--soft); }
+.summary b { font-weight: 600; color: var(--sub); }
 .expPanel { margin-bottom: 8px; }
 .expPanel button { margin-top: 4px; }
-.saveState { font-size: 12px; color: var(--soft); }
+.saveState { font-size: 12px; color: var(--sub); }
 .saveState.saved { color: var(--ok); } .saveState.error { color: var(--danger); }
-.roDate { font-size: 13px; color: var(--soft); }
-.skipNote { font-size: 12px; color: var(--soft); margin-bottom: 8px; }
+.roDate { font-size: 13px; color: var(--sub); }
+.skipNote { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
 #pushBox { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 #pushBox h2 { font-size: 14px; margin: 0 0 6px; }
-#pushBox .note { font-size: 12px; color: var(--soft); margin: 6px 0 0; }
+#pushBox .note { font-size: 12px; color: var(--sub); margin: 6px 0 0; }
 #pushBtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #pushStopped, .pushWarn { color: var(--danger); white-space: pre-wrap; margin-top: 8px; }
 #pushCounts { margin-top: 8px; font-weight: 600; }
@@ -112,7 +112,7 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 .theme[aria-pressed=true] { border-color: var(--accent); }
 #settingsTab { max-width: 1280px; margin: 0 auto; padding: 16px; }
 #settingsTab h2 { font-size: 16px; margin: 0; }
-#settingsTab .note { color: var(--soft); margin: 4px 0 0; }
+#settingsTab .note { color: var(--sub); margin: 4px 0 0; }
 </style>
 </head>
 <body>

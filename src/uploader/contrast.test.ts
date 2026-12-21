@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { relativeLuminance, contrastRatio, contrastText } from "./contrast";
+import { relativeLuminance, contrastRatio, contrastText, mixHex } from "./contrast";
 
 describe("relativeLuminance", () => {
   it("maps black to 0 and white to 1", () => {
@@ -56,5 +56,13 @@ describe("contrastText", () => {
   });
   it("throws on invalid input", () => {
     expect(() => contrastText("red")).toThrow(Error);
+  });
+});
+
+describe("mixHex", () => {
+  it("mixes like color-mix in srgb", () => {
+    expect(mixHex("#000000", "#ffffff", 50)).toBe("#808080");
+    expect(mixHex("#112233", "#ffffff", 0)).toBe("#112233");
+    expect(mixHex("#112233", "#ffffff", 100)).toBe("#ffffff");
   });
 });
