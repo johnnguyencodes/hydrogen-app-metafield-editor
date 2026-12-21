@@ -9,18 +9,8 @@
     "uploader": "tsx src/uploader/server.ts",
     "definitions": "tsx src/definitions.ts",
     "build": "tsc -b",
-    "sync": "tsx src/storeSync.ts",
     "push": "tsx src/push.ts",
-    "pull": "tsx src/pull.ts",
-    "watch-plants": "tsx src/watchForChangesInPlantsDirectory.ts",
-    "watch-photography": "tsx src/watchForChangesInPhotographyDirectory.ts",
-    "sort-plants": "tsx src/sortPlantsFiles.ts",
-    "sort-photography": "tsx src/sortPhotographyFiles.ts",
-    "sync-photo-refs": "tsx src/lib/fetchPhotographyReferenceMetaobjects.ts",
-    "setup-photo-metaobject": "tsx src/setupPhotoMetaobjectDefinition.ts",
-    "migrate-photos": "tsx src/migratePhotosToMetaobjects.ts",
-    "add-display-name-fields": "tsx src/addDisplayNameFields.ts",
-    "populate-display-names": "tsx src/populateDisplayNames.ts"
+    "pull": "tsx src/pull.ts"
   },
   "repository": {
     "type": "git",
@@ -35,9 +25,6 @@
   },
   "homepage": "https://github.com/johnnguyencodes/hydrogen-app-metafield-editor#readme",
   "dependencies": {
-    "@shopify/shopify-api": "^11.13.0",
-    "@shopify/shopify-app-session-storage-memory": "^4.0.18",
-    "chokidar": "^4.0.3",
     "dotenv": "^17.0.0",
     "exifr": "^7.1.3",
     "gray-matter": "^4.0.3",
