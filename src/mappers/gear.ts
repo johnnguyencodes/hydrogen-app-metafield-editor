@@ -33,14 +33,15 @@ export function toCanonical(gear: Gear, lookup: GidLookup): Canonical {
     sort_order: gear.sort_order,
     date: gear.date,
   });
-  return { type: gear.type, handle: gear.handle, fields };
+  // Gear has no drafts: every entry is published.
+  return { type: gear.type, handle: gear.handle, fields, status: "ACTIVE" };
 }
 
 export function toInput(canonical: Canonical): MetaobjectInput {
   return metaobjectInput(canonical);
 }
 
-export const FRAGMENT = metaobjectFragment("GearMapperFields");
+export const FRAGMENT = metaobjectFragment("GearMapperFields", true);
 
 export function remoteToCanonical(node: MetaobjectNode): Canonical {
   return metaobjectCanonical(node, MANAGED);
