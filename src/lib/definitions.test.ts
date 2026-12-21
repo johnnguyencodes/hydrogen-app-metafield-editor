@@ -103,7 +103,7 @@ describe("buildPlan", () => {
     });
     live.productMetafields.push({
       namespace: "plant",
-      key: "images",
+      key: "stray",
       type: { name: "json" },
       access: { storefront: "NONE" },
       validations: [],
@@ -112,7 +112,7 @@ describe("buildPlan", () => {
     expect(plan.operations).toEqual([]);
     expect(plan.notes).toEqual([
       "lens.extra: unmanaged, left alone",
-      "product plant.images: deprecated (delete in P6), left alone",
+      "product plant.stray: unmanaged, left alone",
     ]);
   });
 

@@ -1,5 +1,4 @@
 import {
-  DEPRECATED_PRODUCT_KEYS,
   KEPT_PRODUCT_KEYS,
   METAOBJECT_DEFINITIONS,
   PRODUCT_METAFIELDS,
@@ -291,9 +290,7 @@ export function buildPlan(
     }
     const reason = KEPT_PRODUCT_KEYS.includes(have.key)
       ? "kept, not managed here"
-      : DEPRECATED_PRODUCT_KEYS.includes(have.key)
-        ? "deprecated (delete in P6), left alone"
-        : "unmanaged, left alone";
+      : "unmanaged, left alone";
     notes.push(`product ${have.namespace}.${have.key}: ${reason}`);
   }
 
