@@ -87,6 +87,27 @@ describe("post mapper", () => {
     expect(JSON.parse(canonical.fields.blocks)).toHaveLength(5);
   });
 
+  it("writes a rows block as {type, rows:[{photos, mobile?}]} and lists its photos", () => {
+    const [rowsPost] = loadPosts(
+      { has: () => true },
+      "src/content/__fixtures__/posts-rows",
+    );
+    const c = toCanonical(rowsPost, lookup);
+    expect(JSON.parse(c.fields.blocks)).toEqual([
+      {
+        type: "rows",
+        rows: [
+          { photos: ["photo-2025-11-13-002", "photo-2025-11-13-003"], mobile: [1, 1] },
+        ],
+      },
+    ]);
+    expect(JSON.parse(c.fields.photos)).toEqual([
+      "gid://shopify/Metaobject/photo:photo-2025-11-13-001",
+      "gid://shopify/Metaobject/photo:photo-2025-11-13-002",
+      "gid://shopify/Metaobject/photo:photo-2025-11-13-003",
+    ]);
+  });
+
   it("toInput wraps the canonical fields", () => {
     const input = toInput(canonical);
     expect(input.handle).toEqual({ type: "post", handle: "hello-world" });

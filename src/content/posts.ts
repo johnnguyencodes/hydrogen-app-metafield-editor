@@ -31,7 +31,8 @@ export type Block =
   | { type: "text"; html: string }
   | { type: "photo"; photo: string }
   | { type: "two_up"; photos: [string, string] }
-  | { type: "masonry"; items: { photo: string; preset: MasonryPreset }[] };
+  | { type: "masonry"; items: { photo: string; preset: MasonryPreset }[] }
+  | { type: "rows"; rows: { photos: string[]; mobile?: number[] }[] };
 
 export type Post = {
   handle: string;
@@ -58,18 +59,47 @@ export function parseBlocks(
   file: string,
   bodyStartLine: number,
   errors: string[],
+  known?: HandleLookup,
 ): Block[] {
   const lines = body.split(/\r?\n/);
   const blocks: Block[] = [];
   let text: string[] = [];
   let masonry: { photo: string; preset: MasonryPreset }[] | null = null;
   let masonryLine = 0;
+  // ::rows state: finished groups plus the group being read.
+  let rows: { photos: string[]; mobile?: number[] }[] | null = null;
+  let rowsLine = 0;
+  let rowsHadGroup = false;
+  let group: { photos: string[]; mobile?: number[]; mobileLine?: number } | null = null;
 
   const err = (lineNo: number, message: string) =>
     errors.push(`${file}: line ${lineNo}: ${message}`);
 
   const checkHandle = (handle: string, lineNo: number) => {
     if (!HANDLE_RE.test(handle)) err(lineNo, `invalid handle "${handle}"`);
+  };
+
+  const endGroup = () => {
+    if (!rows || !group) return;
+    const g = group;
+    group = null;
+    rowsHadGroup = true;
+    if (g.photos.length === 0) {
+      err(g.mobileLine ?? rowsLine, "empty group");
+      return;
+    }
+    if (g.mobile) {
+      const sum = g.mobile.reduce((a, b) => a + b, 0);
+      if (sum !== g.photos.length) {
+        err(
+          g.mobileLine ?? rowsLine,
+          `mobile sum ${sum} does not match ${g.photos.length} photos`,
+        );
+      }
+    }
+    rows.push(
+      g.mobile ? { photos: g.photos, mobile: g.mobile } : { photos: g.photos },
+    );
   };
 
   const flushText = () => {
@@ -101,6 +131,43 @@ export function parseBlocks(
       continue;
     }
 
+    if (rows && !trimmed.startsWith("::")) {
+      if (trimmed.trim() === "") {
+        endGroup(); // a blank line ends the current group
+        continue;
+      }
+      const line = trimmed.trim();
+      if (/^mobile:/i.test(line)) {
+        if (group) {
+          err(lineNo, "mobile: must be the first line of a group");
+          continue;
+        }
+        group = { photos: [], mobileLine: lineNo };
+        const spec = line.slice("mobile:".length).trim();
+        if (!/^\d+(\s*\+\s*\d+)*$/.test(spec)) {
+          err(lineNo, `invalid mobile layout "${spec}" (expected e.g. 1+2)`);
+          continue;
+        }
+        const nums = spec.split("+").map((n) => Number(n.trim()));
+        const bad = nums.find((n) => n < 1 || n > 3);
+        if (bad !== undefined) {
+          err(lineNo, `mobile number ${bad} out of range 1-3`);
+          continue;
+        }
+        group.mobile = nums;
+        continue;
+      }
+      if (/\s/.test(line)) {
+        err(lineNo, `expected one photo handle per line, got "${line}"`);
+        continue;
+      }
+      checkHandle(line, lineNo);
+      if (known && !known.has(line)) err(lineNo, `unknown photo handle "${line}"`);
+      group ??= { photos: [] };
+      group.photos.push(line);
+      continue;
+    }
+
     if (trimmed.startsWith("::")) {
       flushText();
       const rest = trimmed.slice(2).trim();
@@ -116,6 +183,17 @@ export function parseBlocks(
         }
         // Another directive ends the group; report it, then handle that line.
         err(masonryLine, "unclosed masonry group");
+      }
+      if (rows) {
+        endGroup();
+        const done = rows;
+        rows = null;
+        if (args.length === 0) {
+          if (!rowsHadGroup) err(rowsLine, "empty rows group");
+          blocks.push({ type: "rows", rows: done });
+          continue;
+        }
+        err(rowsLine, "unclosed rows group");
       }
       if (args.length === 0) {
         err(lineNo, 'stray "::" with no open masonry group');
@@ -145,6 +223,15 @@ export function parseBlocks(
         }
         masonry = [];
         masonryLine = lineNo;
+      } else if (name === "rows") {
+        if (handles.length !== 0) {
+          err(lineNo, "::rows takes no arguments");
+          continue;
+        }
+        rows = [];
+        rowsLine = lineNo;
+        rowsHadGroup = false;
+        group = null;
       } else {
         err(lineNo, `unknown directive "::${name}"`);
       }
@@ -156,6 +243,7 @@ export function parseBlocks(
 
   flushText();
   if (masonry) err(masonryLine, "unclosed masonry group");
+  if (rows) err(rowsLine, "unclosed rows group");
   return blocks;
 }
 
@@ -176,20 +264,25 @@ export function loadPosts(
     }
 
     const meta = validate(frontmatterSchema, fm.data, file, errors);
-    const blocks = parseBlocks(fm.body, file, fm.bodyStartLine, errors);
+    const blocks = parseBlocks(fm.body, file, fm.bodyStartLine, errors, photos);
 
     const blockHandles = blocks.flatMap((block) => {
       if (block.type === "photo") return [block.photo];
       if (block.type === "two_up") return block.photos;
       if (block.type === "masonry") return block.items.map((item) => item.photo);
+      if (block.type === "rows") return block.rows.flatMap((row) => row.photos);
       return [];
     });
+    // Rows handles are checked (with line numbers) inside parseBlocks.
+    const rowsHandles = new Set(
+      blocks.flatMap((b) => (b.type === "rows" ? b.rows.flatMap((r) => r.photos) : [])),
+    );
     const hero = typeof fm.data.hero === "string" ? fm.data.hero : undefined;
     if (hero !== undefined && !photos.has(hero)) {
       errors.push(`${file}: hero: unknown photo handle "${hero}"`);
     }
     for (const handle of new Set(blockHandles)) {
-      if (handle !== hero && !photos.has(handle)) {
+      if (handle !== hero && !rowsHandles.has(handle) && !photos.has(handle)) {
         errors.push(`${file}: body: unknown photo handle "${handle}"`);
       }
     }
