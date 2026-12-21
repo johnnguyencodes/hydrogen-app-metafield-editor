@@ -8,6 +8,7 @@ import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
 import { dateSchema, handleSchema } from "../content/shared";
 import { appendToList } from "./appendToList";
+import { normalizeAperture, normalizeShutter } from "./exposure";
 
 export type Roots = { contentRoot: string; mediaDir: string };
 
@@ -35,7 +36,12 @@ export const sourceOf = (name: string): string => `media/ready/${name}`;
 
 const common = {
   files: z
-    .array(z.strictObject({ file: z.string(), alt: z.string().default("") }))
+    .array(z.strictObject({
+        file: z.string(),
+        alt: z.string().default(""),
+        aperture: z.string().default(""),
+        shutter: z.string().default(""),
+      }))
     .min(1, "select at least one file"),
   date: dateSchema,
 };
@@ -138,6 +144,16 @@ export function assign(input: unknown, { contentRoot, mediaDir }: Roots): Assign
     else if (assigned.has(sourceOf(file))) errors.push(`${file}: already assigned`);
   });
 
+  // Typed camera settings, per photo; stored in the schema's format.
+  const exposure = new Map<string, { aperture?: string; shutter?: string }>();
+  for (const entry of body.files) {
+    const a = normalizeAperture(entry.aperture);
+    const s = normalizeShutter(entry.shutter);
+    if (!a.ok) errors.push(`${entry.file}: aperture: ${a.error}`);
+    if (!s.ok) errors.push(`${entry.file}: shutter: ${s.error}`);
+    if (a.ok && s.ok) exposure.set(entry.file, { aperture: a.value, shutter: s.value });
+  }
+
   const shared: string[] = [];
   let plantPlacement: { file: string; key: "carousel" | "photos"; previous?: string } | undefined;
 
@@ -194,6 +210,7 @@ export function assign(input: unknown, { contentRoot, mediaDir }: Roots): Assign
         source: sourceOf(entry.file),
         alt: entry.alt,
         ...fields,
+        ...exposure.get(entry.file),
       },
       { lineWidth: 0 },
     );

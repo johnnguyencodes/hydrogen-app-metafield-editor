@@ -10,9 +10,34 @@ import type { PhotoPatch } from "./galleryTypes";
 export function editPhotoFile(source: string, patch: PhotoPatch): string {
   let text = source;
   for (const [key, value] of Object.entries(patch)) {
-    if (value !== undefined) text = setKey(text, key, value);
+    if (value === undefined) continue;
+    text = value === "" && REMOVABLE.has(key) ? removeKey(text, key) : setKey(text, key, value);
   }
   return text === source ? source : text;
+}
+
+/** Keys where an empty value in a patch means "remove it from the file". */
+const REMOVABLE = new Set(["aperture", "shutter"]);
+
+function removeKey(source: string, key: string): string {
+  const open = /^\uFEFF?---[ \t]*\r?\n/.exec(source);
+  if (!open) throw new Error("no frontmatter");
+  const start = open[0].length;
+  const close = /^---[ \t]*\r?$/m.exec(source.slice(start));
+  if (!close) throw new Error("frontmatter is not closed");
+  const yaml = source.slice(start, start + close.index);
+  const doc = parseDocument(yaml);
+  if (doc.errors.length > 0 || !isMap(doc.contents)) {
+    throw new Error("frontmatter is not a valid YAML map");
+  }
+  const pair = doc.contents.items.find((p) => isScalar(p.key) && p.key.value === key);
+  if (!pair) return source;
+  const from = (pair.key as Node).range![0];
+  const node = pair.value as Node | null | undefined;
+  const to = node?.range && node.range[1] > node.range[0] ? node.range[1] : (pair.key as Node).range![1];
+  let end = lineEnd(yaml, to);
+  if (yaml[end] === "\n") end += 1;
+  return source.slice(0, start + from) + source.slice(start + end);
 }
 
 function setKey(source: string, key: string, value: string): string {

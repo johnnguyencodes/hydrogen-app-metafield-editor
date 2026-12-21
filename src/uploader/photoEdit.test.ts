@@ -20,6 +20,18 @@ const photo = [
 ].join("\n");
 
 describe("editPhotoFile", () => {
+  it("adds aperture and shutter, and removes them when set to empty", () => {
+    const added = editPhotoFile(photo, { aperture: "f/2.8", shutter: "1/125" });
+    expect(added).toBe(photo.replace("---\nbody", "aperture: f/2.8\nshutter: 1/125\n---\nbody"));
+    expect(editPhotoFile(added, { aperture: "", shutter: "" })).toBe(photo);
+    expect(editPhotoFile(photo, { aperture: "" })).toBe(photo);
+  });
+
+  it("removes a key in the middle without touching its neighbours", () => {
+    const text = photo.replace('iso: "200"', 'aperture: f/8\niso: "200"');
+    expect(editPhotoFile(text, { aperture: "" })).toBe(photo);
+  });
+
   it("sets alt to plain text", () => {
     expect(editPhotoFile(photo, { alt: "a red fox in the snow" })).toBe(
       photo.replace('alt: ""', "alt: a red fox in the snow"),

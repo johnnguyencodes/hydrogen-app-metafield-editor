@@ -123,7 +123,20 @@ describe("GET /api/inbox and /api/options", () => {
         },
         cameraMounts: {},
       },
+      exposure: {
+        aperture: expect.arrayContaining(["f/1.4", "f/32"]),
+        shutter: expect.arrayContaining(["1/8000", "8s"]),
+      },
     });
+  });
+
+  it("checks one typed exposure value", async () => {
+    const ok = await get("/api/exposure?field=aperture&value=2.8");
+    expect(ok.data).toEqual({ value: "f/2.8" });
+    const bad = await get("/api/exposure?field=shutter&value=B");
+    expect(bad.status).toBe(400);
+    expect(bad.data.errors).toEqual(["shutter must look like 1/125 or 2s"]);
+    expect((await get("/api/exposure?field=iso&value=1")).status).toBe(400);
   });
 });
 
@@ -157,6 +170,22 @@ describe("POST /api/gallery/edit", () => {
   beforeEach(async () => {
     await post({ ...photography, files: [{ file: "a.webp" }, { file: "b.webp" }] });
     await post({ ...plant, files: [{ file: "c.webp" }], plant: "fern", placement: "carousel" });
+  });
+
+  it("sets, normalizes and clears aperture and shutter, and rejects bad values", async () => {
+    const before = await file(A);
+    const set = await edit({
+      changes: [{ handle: A, patch: { aperture: "2.8", shutter: "1/125s" } }],
+    });
+    expect(set.status).toBe(200);
+    expect(set.data.photos[0]).toMatchObject({ aperture: "f/2.8", shutter: "1/125" });
+    expect(await file(A)).toBe(before.replace(/---\n$/, "aperture: f/2.8\nshutter: 1/125\n---\n"));
+    const bad = await edit({ changes: [{ handle: A, patch: { aperture: "f/x" } }] });
+    expect(bad.status).toBe(400);
+    expect(bad.data.errors).toEqual([`${A}: aperture: aperture must look like f/2.8`]);
+    const cleared = await edit({ changes: [{ handle: A, patch: { aperture: "", shutter: "" } }] });
+    expect(cleared.status).toBe(200);
+    expect(await file(A)).toBe(before);
   });
 
   it("edits alt and shared gear, leaving other bytes and skipping the wrong kind", async () => {
@@ -221,6 +250,36 @@ describe("POST /api/assign", () => {
       format: "full",
     });
     expect(photos()).toHaveLength(3);
+  });
+
+  it("stores typed aperture and shutter per photo, in the schema format", async () => {
+    const { status } = await post({
+      ...photography,
+      files: [
+        { file: "a.webp", aperture: "f/2.8", shutter: "125" },
+        { file: "b.webp", aperture: "5.6" },
+        { file: "c.webp" },
+      ],
+    });
+    expect(status).toBe(200);
+    expect(photos().map((p) => [p.aperture, p.shutter])).toEqual([
+      ["f/2.8", "1/125"],
+      ["f/5.6", undefined],
+      [undefined, undefined],
+    ]);
+  });
+
+  it("rejects an invalid aperture or shutter and writes nothing", async () => {
+    const { status, data } = await post({
+      ...photography,
+      files: [{ file: "a.webp", aperture: "wide" }, { file: "b.webp", shutter: "B" }],
+    });
+    expect(status).toBe(400);
+    expect(data.errors).toEqual([
+      "a.webp: aperture: aperture must look like f/2.8",
+      "b.webp: shutter: shutter must look like 1/125 or 2s",
+    ]);
+    expect(photos()).toHaveLength(0);
   });
 
   it("gives each photo its own alt", async () => {

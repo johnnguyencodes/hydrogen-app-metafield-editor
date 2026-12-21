@@ -26,6 +26,26 @@ describe("validateEdit", () => {
     expect(validateEdit({ changes }, known)).toEqual(changes);
   });
 
+  it("normalizes aperture and shutter and keeps empty as a clear", () => {
+    const changes = [
+      { handle: H, patch: { aperture: "2.8", shutter: "125" } },
+      { handle: "photo-2025-01-01-002", patch: { aperture: "", shutter: " " } },
+    ];
+    expect(validateEdit({ changes }, known)).toEqual([
+      { handle: H, patch: { aperture: "f/2.8", shutter: "1/125" } },
+      { handle: "photo-2025-01-01-002", patch: { aperture: "", shutter: "" } },
+    ]);
+  });
+
+  it("rejects bad aperture and shutter values", () => {
+    expect(
+      errorsOf({ changes: [{ handle: H, patch: { aperture: "wide", shutter: "B" } }] }),
+    ).toEqual([
+      `${H}: aperture: aperture must look like f/2.8`,
+      `${H}: shutter: shutter must look like 1/125 or 2s`,
+    ]);
+  });
+
   it("accepts an empty alt", () => {
     expect(errorsOf({ changes: [{ handle: H, patch: { alt: "" } }] })).toEqual([]);
   });

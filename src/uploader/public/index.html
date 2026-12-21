@@ -66,6 +66,18 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 #gPanel { position: sticky; top: 16px; width: 330px; flex: 0 0 auto; max-height: calc(100vh - 32px); overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 14px; }
 .gcard .select { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; }
 .gcard .altEdit { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #bbb; border-radius: 4px; margin-top: 4px; }
+.exp { margin-top: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.exp[hidden] { display: none; }
+.expField { min-width: 0; font-size: 12px; color: #444; }
+.expField select, .expField input { width: 100%; font: inherit; padding: 3px 4px; border: 1px solid #bbb; border-radius: 4px; margin-top: 2px; box-sizing: border-box; }
+.expField input[hidden] { display: none; }
+.expField .expErr { color: #b00020; margin-top: 2px; }
+.expField input.bad { border-color: #b00020; }
+.summary { font-size: 12px; color: #333; margin-top: 6px; line-height: 1.35; overflow-wrap: anywhere; }
+.summary.none { color: #888; font-style: italic; }
+.summary b { font-weight: 600; color: #555; }
+.expPanel { margin-bottom: 8px; }
+.expPanel button { margin-top: 4px; }
 .saveState { font-size: 12px; color: #555; }
 .saveState.saved { color: #1a7f37; } .saveState.error { color: #b00020; }
 .roDate { font-size: 13px; color: #333; }
@@ -142,6 +154,12 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
         <input type="date" id="newDate" disabled>
       </div>
     </fieldset>
+    <fieldset id="bulkExp">
+      <legend>Shutter and aperture</legend>
+      <div class="skipNote">Typed by hand for each photo (never read from the file). Pick a value, then set it on all selected photos at once; each photo still keeps its own.</div>
+      <div class="expPanel" id="bulkAperture"></div>
+      <div class="expPanel" id="bulkShutter"></div>
+    </fieldset>
     <button id="save" type="submit">Save</button>
     <div id="panelMsg" role="alert" hidden></div>
     <div id="successMsg" hidden></div>
@@ -212,7 +230,9 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
       <div class="field"><label for="ePlant">Plant</label><select id="ePlant" data-field="plant"></select></div>
     </fieldset>
     <div id="gSkipNote" class="skipNote"></div>
-    <div class="field"><span class="skipNote">Alt text is edited on each selected photo.</span></div>
+    <div class="field"><span class="skipNote">Alt text, aperture and shutter are typed by hand on each selected photo. The buttons below write one value to every selected photo; each photo keeps its own.</span></div>
+    <div class="expPanel" id="gBulkAperture"></div>
+    <div class="expPanel" id="gBulkShutter"></div>
     <div id="gSaveErr" class="cardErr" role="alert"></div>
   </div>
 </aside>
@@ -225,6 +245,116 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
   <button type="button" class="nav next" id="lbNext" aria-label="Next photo">&rsaquo;</button>
   <div class="cap" id="lbCap"></div>
 </div>
+<script>
+"use strict";
+// Aperture / shutter input shared by the uploader and the gallery: a dropdown of
+// standard values plus "Other", which shows a text field. Typed text is checked
+// by the server (/api/exposure) so the rules live in one place; an invalid
+// value shows an error and is never reported as valid.
+const OTHER = "__other";
+let exposureLists = null;
+const exposureFields = new Set();
+
+function setExposureLists(lists) {
+  if (!lists) return;
+  exposureLists = lists;
+  for (const f of exposureFields) f.fill();
+}
+
+// field: "aperture" | "shutter". onValid(value) runs when the value is valid and
+// changed by the user ("" means cleared). onInvalid() runs when it becomes invalid.
+function makeExposureField(field, label, { onValid, onInvalid } = {}) {
+  const wrap = document.createElement("label");
+  wrap.className = "expField";
+  wrap.append(document.createTextNode(label));
+  const select = document.createElement("select");
+  const other = document.createElement("input");
+  other.type = "text"; other.hidden = true;
+  other.placeholder = field === "aperture" ? "e.g. f/2.8" : "e.g. 1/125 or 2s";
+  other.setAttribute("aria-label", label + " (other value)");
+  const err = document.createElement("div");
+  err.className = "expErr"; err.setAttribute("role", "alert");
+  wrap.append(select, other, err);
+  let timer = null, seq = 0;
+  const api = { el: wrap, valid: true, select, other, err };
+
+  api.fill = () => {
+    const keep = select.value;
+    select.textContent = "";
+    const none = document.createElement("option");
+    none.value = ""; none.textContent = "\u2014";
+    select.append(none);
+    for (const v of (exposureLists && exposureLists[field]) || []) {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = v; select.append(o);
+    }
+    const o = document.createElement("option");
+    o.value = OTHER; o.textContent = "Other\u2026"; select.append(o);
+    if ([...select.options].some((x) => x.value === keep)) select.value = keep;
+  };
+  api.fill();
+  exposureFields.add(api);
+
+  // What the page sends: the chosen value, or the typed text.
+  api.get = () => (select.value === OTHER ? other.value.trim() : select.value);
+  api.set = (value) => {
+    clearTimeout(timer); seq++;
+    const v = value || "";
+    if ([...select.options].some((o) => o.value === v)) { select.value = v; other.hidden = true; other.value = ""; }
+    else { select.value = OTHER; other.hidden = false; other.value = v; }
+    other.classList.remove("bad"); err.textContent = ""; api.valid = true;
+  };
+  api.detach = () => exposureFields.delete(api);
+  // Resolves to whether the current value is valid, checking typed text first.
+  api.ensure = async () => {
+    if (select.value === OTHER && !api.valid) { clearTimeout(timer); await check(); }
+    return api.valid;
+  };
+
+  async function check() {
+    const mine = ++seq;
+    const text = other.value.trim();
+    try {
+      const res = await fetch("/api/exposure?field=" + field + "&value=" + encodeURIComponent(text));
+      const data = await res.json().catch(() => null);
+      if (mine !== seq) return;
+      if (res.ok) {
+        other.classList.remove("bad"); err.textContent = ""; api.valid = true;
+        if (onValid) onValid(data.value);
+      } else {
+        other.classList.add("bad"); api.valid = false;
+        err.textContent = (data && data.errors && data.errors[0]) || "invalid value";
+        if (onInvalid) onInvalid();
+      }
+    } catch (e) {
+      if (mine !== seq) return;
+      api.valid = false; err.textContent = "Could not check the value: " + e.message;
+      if (onInvalid) onInvalid();
+    }
+  }
+
+  select.addEventListener("change", () => {
+    clearTimeout(timer); seq++;
+    other.classList.remove("bad"); err.textContent = ""; api.valid = true;
+    if (select.value === OTHER) {
+      other.hidden = false; other.focus();
+      // Nothing typed yet: leave the saved value alone until a valid one is typed.
+      if (other.value.trim()) check();
+    } else {
+      other.hidden = true;
+      if (onValid) onValid(select.value);
+    }
+  });
+  other.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(check, 350);
+    api.valid = false; // not known valid until the server has looked at it
+  });
+  other.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  other.addEventListener("blur", () => { clearTimeout(timer); if (!api.valid) check(); });
+  return api;
+}
+</script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -256,16 +386,26 @@ function cardFor(file) {
   altWrap.className = "altWrap";
   altWrap.hidden = true;
   const altLabel = document.createElement("label");
-  altLabel.textContent = "Alt text for " + file;
+  altLabel.textContent = "Alt text";
   const alt = document.createElement("input");
   alt.type = "text";
+  // The file name is already on the card; keep it for screen readers.
+  alt.setAttribute("aria-label", "Alt text for " + file);
   altLabel.append(alt);
   altWrap.append(altLabel);
+  const exp = document.createElement("div");
+  exp.className = "exp";
+  exp.hidden = true;
+  const aperture = makeExposureField("aperture", "Aperture", { onValid: updateSummaries, onInvalid: updateSummaries });
+  const shutter = makeExposureField("shutter", "Shutter", { onValid: updateSummaries, onInvalid: updateSummaries });
+  exp.append(aperture.el, shutter.el);
+  const summary = document.createElement("div");
+  summary.className = "summary";
   const err = document.createElement("div");
   err.className = "cardErr";
-  card.append(img, label, altWrap, err);
+  card.append(img, label, summary, altWrap, exp, err);
   grid.append(card);
-  const rec = { file, card, cb, altWrap, alt, err, index: files.push(file) - 1 };
+  const rec = { file, card, cb, altWrap, alt, exp, aperture, shutter, summary, err, index: files.push(file) - 1 };
   cards.set(file, rec);
   return rec;
 }
@@ -284,13 +424,56 @@ function clickCard(file, shift) {
   render();
 }
 
+// What is applied to each card so far: the form's values for a selected card
+// (display names, not handles), nothing for one that is not selected.
+function nameOf(type, handle) {
+  const hit = ((options.gear && options.gear[type]) || []).find((g) => g.handle === handle);
+  return hit ? hit.name : handle;
+}
+
+function summaryParts(rec) {
+  if (!selected.has(rec.file)) return [];
+  const parts = [];
+  const add = (label, value) => { if (value) parts.push([label, value]); };
+  add("Date", $("date").value);
+  if (currentKind() === "photography") {
+    add("Camera", nameOf("camerabody", $("camera").value));
+    add("Lens", nameOf("lens", $("lens").value));
+    add("Film", nameOf("filmstock", $("film").value));
+    add("Format", nameOf("filmformat", $("format").value));
+  } else {
+    add("Plant", $("plant").value);
+  }
+  // A typed value that has not passed the check is not "applied".
+  add("Aperture", rec.aperture.valid ? rec.aperture.get() : "");
+  add("Shutter", rec.shutter.valid ? rec.shutter.get() : "");
+  return parts;
+}
+
+function updateSummaries() {
+  for (const rec of cards.values()) {
+    const parts = summaryParts(rec);
+    rec.summary.textContent = "";
+    rec.summary.className = "summary" + (parts.length ? "" : " none");
+    if (parts.length === 0) { rec.summary.textContent = "Nothing applied yet"; continue; }
+    parts.forEach(([label, value], i) => {
+      if (i) rec.summary.append(document.createTextNode(" \u00b7 "));
+      const b = document.createElement("b");
+      b.textContent = label + " ";
+      rec.summary.append(b, document.createTextNode(value));
+    });
+  }
+}
+
 function render() {
   for (const rec of cards.values()) {
     const on = selected.has(rec.file);
     rec.cb.checked = on;
     rec.card.classList.toggle("selected", on);
     rec.altWrap.hidden = !on;
+    rec.exp.hidden = !on;
   }
+  updateSummaries();
   count.textContent = selected.size + " selected";
   emptyMsg.hidden = files.length > 0;
 }
@@ -408,7 +591,10 @@ function entryDateValue() {
 
 function buildBody() {
   const body = {
-    files: [...selected].map((file) => ({ file, alt: cards.get(file).alt.value })),
+    files: [...selected].map((file) => {
+      const rec = cards.get(file);
+      return { file, alt: rec.alt.value, aperture: rec.aperture.get(), shutter: rec.shutter.get() };
+    }),
     kind: currentKind(),
     date: $("date").value,
   };
@@ -449,6 +635,17 @@ $("form").addEventListener("submit", async (e) => {
     panelMsg.hidden = false;
     return;
   }
+  // Typed aperture / shutter values must be valid before anything is sent.
+  let allValid = true;
+  for (const file of selected) {
+    const rec = cards.get(file);
+    for (const f of [rec.aperture, rec.shutter]) if (!(await f.ensure())) allValid = false;
+  }
+  if (!allValid) {
+    panelMsg.textContent = "Fix the aperture or shutter values marked on the cards.";
+    panelMsg.hidden = false;
+    return;
+  }
   const save = $("save");
   save.disabled = true;
   try {
@@ -475,6 +672,8 @@ function onSuccess(data) {
   const handles = Array.isArray(data.handles) ? data.handles : [];
   const batch = [...selected];
   for (const file of batch) {
+    cards.get(file).aperture.detach();
+    cards.get(file).shutter.detach();
     cards.get(file).card.remove();
     cards.delete(file);
     selected.delete(file);
@@ -511,6 +710,7 @@ async function loadOptions() {
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
     options = data;
+    setExposureLists(options.exposure);
     const gear = options.gear;
     fillGearSelect($("camera"), options.groups.camerabody, prev.camera);
     fillGearSelect($("lens"), lensGroups(options.groups, $("camera").value), prev.lens);
@@ -521,6 +721,7 @@ async function loadOptions() {
     if (wanted && [...$("journalDate").options].some((o) => o.value === wanted)) {
       $("journalDate").value = wanted;
     }
+    updateSummaries();
   } catch (err) {
     panelMsg.textContent = String(err.message || err);
     panelMsg.hidden = false;
@@ -539,6 +740,26 @@ async function loadInbox() {
     panelMsg.hidden = false;
   }
 }
+
+function bulkExposure(boxId, field, label, key) {
+  const box = $(boxId);
+  const ctl = makeExposureField(field, label);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Set " + field + " for all selected";
+  btn.addEventListener("click", async () => {
+    if (selected.size === 0) { ctl.err.textContent = "Select at least one photo."; return; }
+    if (!(await ctl.ensure())) return;
+    ctl.err.textContent = "";
+    for (const file of selected) cards.get(file)[key].set(ctl.get());
+    updateSummaries();
+  });
+  box.append(ctl.el, btn);
+}
+bulkExposure("bulkAperture", "aperture", "Aperture", "aperture");
+bulkExposure("bulkShutter", "shutter", "Shutter", "shutter");
+$("form").addEventListener("input", updateSummaries);
+$("form").addEventListener("change", updateSummaries);
 
 loadInbox();
 loadOptions();
@@ -651,10 +872,21 @@ loadOptions();
     altEdit.setAttribute("aria-label", "Alt text for " + photo.handle);
     altEdit.addEventListener("input", () => scheduleAlt(photo.handle, altEdit));
     altEdit.addEventListener("blur", () => flushAlt(photo.handle, altEdit));
-    const rec = { card, cb, alt, meta, tags, altEdit, timer: null, photo };
+    // Per-photo aperture / shutter: saved on every valid change; clearing removes the key.
+    const exp = document.createElement("div");
+    exp.className = "exp"; exp.hidden = true;
+    const mk = (field, label) => makeExposureField(field, label, {
+      onValid: (value) => {
+        if ((photo[field] || "") !== value) save([{ handle: photo.handle, patch: { [field]: value } }]);
+      },
+    });
+    const aperture = mk("aperture", "Aperture");
+    const shutter = mk("shutter", "Shutter");
+    exp.append(aperture.el, shutter.el);
+    const rec = { card, cb, alt, meta, tags, altEdit, exp, aperture, shutter, timer: null, photo };
     cardOf.set(photo.handle, rec);
     refreshCard(rec);
-    card.append(img, head, meta, pick, alt, altEdit, tags);
+    card.append(img, head, meta, pick, alt, altEdit, exp, tags);
     return card;
   }
 
@@ -664,7 +896,9 @@ loadOptions();
       const res = await fetch("/api/gallery?" + query());
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
+      setExposureLists(data.exposure);
       photos = data.photos;
+      for (const rec of cardOf.values()) { rec.aperture.detach(); rec.shutter.detach(); }
       cardOf.clear(); selected.clear(); lastIndex = -1;
       gearByType = { camerabody: [], lens: [], filmstock: [], filmformat: [] };
       for (const g of data.gear) if (gearByType[g.type]) gearByType[g.type].push(g.handle);
@@ -685,7 +919,7 @@ loadOptions();
   // ---- edit mode: selection, shared fields, per-photo alt, save on change ----
   function refreshCard(rec) {
     const p = rec.photo;
-    rec.meta.textContent = p.file + " \u00b7 " + p.date;
+    rec.meta.textContent = [p.file, p.date, p.aperture, p.shutter].filter(Boolean).join(" \u00b7 ");
     rec.alt.className = "alt" + (p.alt ? "" : " none");
     rec.alt.textContent = p.alt || "(no alt text)";
     rec.tags.textContent = "";
@@ -749,7 +983,13 @@ loadOptions();
       rec.card.classList.toggle("selected", on);
       rec.altEdit.hidden = !on;
       rec.alt.hidden = on;
+      rec.exp.hidden = !on;
       if (on && document.activeElement !== rec.altEdit) rec.altEdit.value = rec.photo.alt;
+      // Show the saved value, but never overwrite what is being typed or an invalid entry.
+      if (on) for (const f of ["aperture", "shutter"]) {
+        const ctl = rec[f];
+        if (ctl.valid && !ctl.other.contains(document.activeElement) && document.activeElement !== ctl.other) ctl.set(rec.photo[f] || "");
+      }
     }
     const chosen = selectedPhotos();
     $("gNone").hidden = chosen.length > 0;
@@ -811,6 +1051,7 @@ loadOptions();
         for (const fresh of data.photos) {
           const rec = cardOf.get(fresh.handle);
           if (!rec) continue;
+          delete rec.photo.aperture; delete rec.photo.shutter; // absent in `fresh` when cleared
           Object.assign(rec.photo, fresh);
           refreshCard(rec);
         }
@@ -836,6 +1077,23 @@ loadOptions();
     clearTimeout(rec.timer);
     if (input.value === rec.photo.alt) return;
     save([{ handle, patch: { alt: input.value } }]);
+  }
+
+  // "Set for all selected": one typed value written to every selected photo (stored per photo).
+  for (const field of ["aperture", "shutter"]) {
+    const ctl = makeExposureField(field, field === "aperture" ? "Aperture" : "Shutter");
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = "Set " + field + " for all selected";
+    btn.addEventListener("click", async () => {
+      const chosen = selectedPhotos();
+      if (chosen.length === 0) return;
+      if (!(await ctl.ensure())) return;
+      const value = ctl.get();
+      const changes = chosen.filter((p) => (p[field] || "") !== value)
+        .map((p) => ({ handle: p.handle, patch: { [field]: value } }));
+      if (changes.length) save(changes);
+    });
+    $(field === "aperture" ? "gBulkAperture" : "gBulkShutter").append(ctl.el, btn);
   }
 
   for (const id of Object.keys(SHARED)) {

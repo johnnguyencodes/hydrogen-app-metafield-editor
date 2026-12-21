@@ -72,6 +72,8 @@ export function buildGalleryIndex(input: GalleryInput): GalleryPhoto[] {
             .filter((key) => photo[key] !== undefined)
             .map((key) => [key, photo[key]]),
         ),
+        ...(photo.aperture !== undefined ? { aperture: photo.aperture } : {}),
+        ...(photo.shutter !== undefined ? { shutter: photo.shutter } : {}),
         gear,
         plants,
         usage,
