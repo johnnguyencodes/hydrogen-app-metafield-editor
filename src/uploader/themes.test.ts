@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { contrastRatio, contrastText, mixHex } from './contrast';
 import { DEFAULT_THEME_ID, THEMES, findTheme } from './themes';
 
 describe('themes', () => {
@@ -43,5 +44,34 @@ describe('themes', () => {
     expect(findTheme(null).id).toBe('midnight');
     expect(findTheme(undefined).id).toBe('midnight');
     expect(findTheme('transit').id).toBe('midnight');
+  });
+
+  // Surfaces mirror the color-mix() percentages in public/index.html.
+  it('every theme reaches WCAG AA 4.5:1 for the text it is used for', () => {
+    const AA = 4.5;
+    for (const theme of THEMES) {
+      const panel = mixHex(theme.bg, theme.text, 6);
+      const field = mixHex(theme.bg, theme.text, 8);
+      const btn = mixHex(theme.bg, theme.text, 12);
+      const btnHi = mixHex(theme.bg, theme.text, 19);
+      const accentSoft = mixHex(theme.bg, theme.accent, 25);
+      const checks: [string, string, string][] = [
+        ['text on bg', theme.text, theme.bg],
+        ['text on panel', theme.text, panel],
+        ['text on field', theme.text, field],
+        ['text on btn', theme.text, btn],
+        ['text on btn-hi', theme.text, btnHi],
+        ['text on accent-soft', theme.text, accentSoft],
+        ['accent on bg', theme.accent, theme.bg],
+        ['accent on panel', theme.accent, panel],
+        ['sub on bg', theme.sub, theme.bg],
+        ['sub on panel', theme.sub, panel],
+        ['sub on field', theme.sub, field],
+        ['on-accent text on accent', contrastText(theme.accent), theme.accent]
+      ];
+      for (const [name, fg, bg] of checks) {
+        expect(contrastRatio(fg, bg), `${theme.id}: ${name}`).toBeGreaterThanOrEqual(AA);
+      }
+    }
   });
 });

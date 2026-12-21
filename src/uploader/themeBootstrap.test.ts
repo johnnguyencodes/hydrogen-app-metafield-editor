@@ -49,7 +49,7 @@ describe("themeScript", () => {
     expect(api.current()).toBe("serika-light");
     expect(vars["--bg"]).toBe("#e1e1e3");
     expect(vars["color-scheme"]).toBe("light");
-    expect(vars["--on-accent"]).toBe("#000000");
+    expect(vars["--on-accent"]).toBe("#ffffff");
   });
   it("falls back to Midnight for an unknown or removed theme", () => {
     expect(run("transit").api.current()).toBe("midnight");
