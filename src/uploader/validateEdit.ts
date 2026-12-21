@@ -50,10 +50,18 @@ export function validateEdit(input: unknown, known: KnownHandles): PhotoChange[]
       } else if (field === "aperture" || field === "shutter") {
         const r = (field === "aperture" ? normalizeAperture : normalizeShutter)(value);
         if (r.ok) clean[field] = r.value ?? "";
-        else fail(`${field}: ${r.error}`), (ok = false);
+        else {
+          fail(`${field}: ${r.error}`);
+          ok = false;
+        }
       } else if (field === "alt") {
-        if (/[\r\n]/.test(value)) fail("alt: must be one line"), (ok = false);
-        else if (value.length > MAX_ALT) fail(`alt: at most ${MAX_ALT} characters`), (ok = false);
+        if (/[\r\n]/.test(value)) {
+          fail("alt: must be one line");
+          ok = false;
+        } else if (value.length > MAX_ALT) {
+          fail(`alt: at most ${MAX_ALT} characters`);
+          ok = false;
+        }
       } else if (!known[field as keyof KnownHandles].includes(value)) {
         fail(`${field}: unknown handle "${value}"`);
         ok = false;

@@ -132,8 +132,8 @@ export type FilesQueryResult = {
   };
 };
 
-type NodeGroup<T = any> = T[];
+type NodeGroup<T = unknown> = T[];
 
 type CategoryKey = "filmFormat" | "cameraBody" | "lens" | "filmStock";
 
-type CategoryMap<T = any> = Map<CategoryKey, Map<string, NodeGroup<T>>>;
+type CategoryMap<T = unknown> = Map<CategoryKey, Map<string, NodeGroup<T>>>;
