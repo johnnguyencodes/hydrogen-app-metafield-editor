@@ -22,6 +22,13 @@ function entries(fields: Record<string, string>) {
 }
 
 describe("gear mapper", () => {
+  it("ignores the editor-only mount field", () => {
+    const [base] = loadGear({ has: () => true }, validRoot);
+    expect(toCanonical({ ...base, mount: "Nikon F" }, lookup)).toEqual(
+      toCanonical(base, lookup),
+    );
+  });
+
   it("maps a gear entry", () => {
     const gear = loadGear({ has: () => true }, validRoot);
     expect(toCanonical(gear[1], lookup)).toEqual({

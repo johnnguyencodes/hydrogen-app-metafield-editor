@@ -5,7 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { GEAR_TYPES } from "../../schema/definitions";
-import { loadGear } from "../content/gear";
+import { loadGear, type Gear } from "../content/gear";
+import { groupGearByMount } from "./gearGroups";
 import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
 import { loadPosts } from "../content/posts";
@@ -61,6 +62,28 @@ export async function inbox({ contentRoot, mediaDir }: Roots): Promise<Reply> {
   return json(200, { files });
 }
 
+/**
+ * Camera and lens dropdown groups, built here so the page stays plain HTML.
+ * Lens groups come once per camera mount (that mount's lenses first) plus a default.
+ */
+function gearGroups(all: Gear[]) {
+  const pick = (type: string) =>
+    all
+      .filter((g) => g.type === type)
+      .map((g) => ({ handle: g.handle, name: g.display_name, mount: g.mount }));
+  const cameras = pick("camerabody");
+  const lenses = pick("lens");
+  const byMount: Record<string, ReturnType<typeof groupGearByMount>> = {};
+  for (const mount of new Set(cameras.flatMap((c) => (c.mount ? [c.mount] : [])))) {
+    byMount[mount] = groupGearByMount(lenses, mount);
+  }
+  return {
+    camerabody: groupGearByMount(cameras),
+    lens: { default: groupGearByMount(lenses), byMount },
+    cameraMounts: Object.fromEntries(cameras.flatMap((c) => (c.mount ? [[c.handle, c.mount]] : []))),
+  };
+}
+
 export function options({ contentRoot }: Roots): Reply {
   const photos = photoMap(loadPhotos(contentRoot));
   const plants = loadPlants(photos, contentRoot).map((plant) => ({
@@ -69,9 +92,14 @@ export function options({ contentRoot }: Roots): Reply {
   }));
   const all = loadGear(photos, contentRoot);
   const gear = Object.fromEntries(
-    GEAR_TYPES.map((type) => [type, all.filter((g) => g.type === type).map((g) => g.handle)]),
+    GEAR_TYPES.map((type) => [
+      type,
+      all
+        .filter((g) => g.type === type)
+        .map((g) => ({ handle: g.handle, name: g.display_name, mount: g.mount })),
+    ]),
   );
-  return json(200, { plants, gear });
+  return json(200, { plants, gear, groups: gearGroups(all) });
 }
 
 /** Everything the gallery shows, built fresh from content/. */
@@ -114,6 +142,7 @@ export function gallery(query: string, { contentRoot }: Roots): Reply {
       name: g.display_name,
       type: g.type,
     })),
+    groups: gearGroups(gear),
   });
 }
 

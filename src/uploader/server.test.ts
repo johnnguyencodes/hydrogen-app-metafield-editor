@@ -38,7 +38,7 @@ beforeEach(async () => {
   ]) {
     await put(
       `content/gear/${handle}.md`,
-      `---\nhandle: ${handle}\ntype: ${type}\ndisplay_name: ${handle}\ndate: 2025-01-01\n---\n`,
+      `---\nhandle: ${handle}\ntype: ${type}\ndisplay_name: ${handle}\ndate: 2025-01-01\n${handle === "nikkor" ? "mount: Nikon F\n" : ""}---\n`,
     );
   }
   await put("content/plants/fern/index.md", INDEX);
@@ -109,7 +109,20 @@ describe("GET /api/inbox and /api/options", () => {
     );
     expect((await get("/api/options")).data).toEqual({
       plants: [{ handle: "fern", journalDates: ["2025-01-02"] }],
-      gear: { camerabody: ["f2"], lens: ["nikkor"], filmstock: ["gold"], filmformat: ["full"] },
+      gear: {
+        camerabody: [{ handle: "f2", name: expect.any(String) }],
+        lens: [{ handle: "nikkor", name: "nikkor", mount: "Nikon F" }],
+        filmstock: [{ handle: "gold", name: expect.any(String) }],
+        filmformat: [{ handle: "full", name: expect.any(String) }],
+      },
+      groups: {
+        camerabody: [{ label: "Other", options: [{ handle: "f2", name: "f2" }] }],
+        lens: {
+          default: [{ label: "Nikon F", options: [{ handle: "nikkor", name: "nikkor", mount: "Nikon F" }] }],
+          byMount: {},
+        },
+        cameraMounts: {},
+      },
     });
   });
 });

@@ -20,6 +20,8 @@ export type Gear = {
   summary?: string;
   main_photo?: string;
   sort_order?: number;
+  /** Lens mount (editor-only: used to group uploader dropdowns, never pushed). */
+  mount?: string;
   body: string;
   bodyHtml: string;
 };
@@ -32,6 +34,7 @@ const gearFrontmatter = z.strictObject({
   summary: z.string().optional(),
   main_photo: handleSchema.optional(),
   sort_order: z.number().int().optional(),
+  mount: z.string().trim().min(1, "must be non-empty").optional(),
 });
 
 export function loadGear(
