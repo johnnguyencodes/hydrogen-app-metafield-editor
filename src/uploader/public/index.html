@@ -298,6 +298,38 @@ function render() {
 $("selectAll").addEventListener("click", () => { for (const f of files) selected.add(f); render(); });
 $("clearSel").addEventListener("click", () => { selected.clear(); lastIndex = -1; render(); });
 
+// Gear dropdowns are grouped by lens mount (groups come from the server). With a
+// camera chosen, that mount's lenses come first; gear without a mount is "Other".
+function fillGearSelect(sel, groups, previous, placeholder, disablePlaceholder) {
+  sel.textContent = "";
+  const first = document.createElement("option");
+  first.value = "";
+  first.textContent = placeholder || "Choose...";
+  first.disabled = !!disablePlaceholder;
+  sel.append(first);
+  for (const group of groups) {
+    const g = document.createElement("optgroup");
+    g.label = group.label;
+    for (const item of group.options) {
+      const o = document.createElement("option");
+      o.value = item.handle;
+      o.textContent = item.name;
+      g.append(o);
+    }
+    sel.append(g);
+  }
+  if (previous && [...sel.options].some((o) => o.value === previous)) sel.value = previous;
+}
+function lensGroups(groups, camera) {
+  const mount = groups.cameraMounts[camera];
+  return (mount && groups.lens.byMount[mount]) || groups.lens.default;
+}
+function refreshLensOptions() {
+  if (!options.groups) return;
+  fillGearSelect($("lens"), lensGroups(options.groups, $("camera").value), $("lens").value);
+}
+$("camera").addEventListener("change", refreshLensOptions);
+
 function fillSelect(sel, values, previous) {
   sel.textContent = "";
   const first = document.createElement("option");
@@ -480,10 +512,10 @@ async function loadOptions() {
     if (!res.ok) throw new Error(data && Array.isArray(data.errors) ? data.errors.join("\n") : res.status + " " + res.statusText);
     options = data;
     const gear = options.gear;
-    fillSelect($("camera"), gear.camerabody, prev.camera);
-    fillSelect($("lens"), gear.lens, prev.lens);
-    fillSelect($("film"), gear.filmstock, prev.film);
-    fillSelect($("format"), gear.filmformat, prev.format);
+    fillGearSelect($("camera"), options.groups.camerabody, prev.camera);
+    fillGearSelect($("lens"), lensGroups(options.groups, $("camera").value), prev.lens);
+    fillSelect($("film"), gear.filmstock.map((g) => g.handle), prev.film);
+    fillSelect($("format"), gear.filmformat.map((g) => g.handle), prev.format);
     fillSelect($("plant"), options.plants.map((p) => p.handle), prev.plant);
     rebuildJournalDates();
     if (wanted && [...$("journalDate").options].some((o) => o.value === wanted)) {
@@ -520,6 +552,7 @@ loadOptions();
   const USAGE_LABEL = { gear: "gear page", blog: "blog post", "photo-journal": "photo journal",
     "plant-journal": "plant journal", "plant-carousel": "plant carousel" };
   let photos = [];
+  let gearGroups = null;
   let gearByType = { camerabody: [], lens: [], filmstock: [], filmformat: [] };
   const selected = new Set();   // handles
   const cardOf = new Map();     // handle -> { card, cb, alt, meta, tags, altText }
@@ -635,6 +668,7 @@ loadOptions();
       cardOf.clear(); selected.clear(); lastIndex = -1;
       gearByType = { camerabody: [], lens: [], filmstock: [], filmformat: [] };
       for (const g of data.gear) if (gearByType[g.type]) gearByType[g.type].push(g.handle);
+      gearGroups = data.groups;
       fillEditSelects(data.plants);
       fill($("gPlant"), data.plants.map((h) => [h, h]), "All plants");
       fill($("gGear"), data.gear.map((g) => [g.handle, g.name + " (" + g.handle + ")"]), "All gear");
@@ -677,6 +711,10 @@ loadOptions();
     for (const [id, [field, type]] of Object.entries(SHARED)) {
       const sel = $(id);
       sel.textContent = "";
+      if (gearGroups && (field === "camera" || field === "lens")) {
+        fillGearSelect(sel, field === "camera" ? gearGroups.camerabody : gearGroups.lens.default, "", "Choose...", true);
+        continue;
+      }
       const values = type ? gearByType[type] : plants;
       for (const v of ["", ...values]) {
         const o = document.createElement("option");
@@ -686,6 +724,21 @@ loadOptions();
       }
     }
   }
+
+  // Lens dropdown: the chosen camera's mount first. Keeps the current value, "mixed" included.
+  function refreshEditLens() {
+    if (!gearGroups) return;
+    const sel = $("eLens");
+    const prev = sel.value;
+    fillGearSelect(sel, lensGroups(gearGroups, $("eCamera").value), "", "Choose...", true);
+    if (prev === MIXED) {
+      const o = document.createElement("option");
+      o.value = MIXED; o.textContent = "mixed"; o.disabled = true;
+      sel.prepend(o);
+      sel.value = MIXED;
+    } else if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  }
+  $("eCamera").addEventListener("change", refreshEditLens);
 
   const selectedPhotos = () => photos.filter((p) => selected.has(p.handle));
 
@@ -721,6 +774,7 @@ loadOptions();
         sel.value = MIXED;
       } else sel.value = values.length === 1 ? values[0] || "" : "";
     }
+    refreshEditLens();
     const skipped = [];
     if (photography.length && plantPhotos.length) {
       skipped.push("Gear applies to " + photography.length + " photography photo(s) and is skipped for " + plantPhotos.length + " plant photo(s); plant applies to the " + plantPhotos.length + " plant photo(s) only.");
