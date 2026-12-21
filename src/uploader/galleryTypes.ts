@@ -63,3 +63,18 @@ export type GalleryFilter = {
   /** Case-insensitive substring of the handle. */
   q?: string;
 };
+
+/** Fields the gallery may edit. Date is deliberately absent: it is part of the handle. */
+export const EDIT_FIELDS = ["alt", "camera", "lens", "film", "format", "plant"] as const;
+export type EditField = (typeof EDIT_FIELDS)[number];
+export type PhotoPatch = Partial<Record<EditField, string>>;
+export type PhotoChange = { handle: string; patch: PhotoPatch };
+
+/** Handles that exist in content/, for validating an edit. */
+export type KnownHandles = {
+  camera: string[];
+  lens: string[];
+  film: string[];
+  format: string[];
+  plant: string[];
+};
