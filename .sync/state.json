@@ -1,6 +1,16 @@
 {
   "version": 1,
   "entities": {
+    "camerabody:identidem-mrf2": {
+      "gid": "gid://shopify/Metaobject/439901356315",
+      "localHash": "67682f4c23662dcd057bcbbb3e258a1dbc84597e0757df284bec894ed347d4d5",
+      "remoteHash": "67682f4c23662dcd057bcbbb3e258a1dbc84597e0757df284bec894ed347d4d5"
+    },
+    "camerabody:mamiya-press-super-23": {
+      "gid": "gid://shopify/Metaobject/439901421851",
+      "localHash": "b6f68a0df4cd173cfad8d826ee8b4b02bc90c6294cdf262a8d8d06c46a1d74d0",
+      "remoteHash": "b6f68a0df4cd173cfad8d826ee8b4b02bc90c6294cdf262a8d8d06c46a1d74d0"
+    },
     "camerabody:nikon-d850": {
       "gid": "gid://shopify/Metaobject/171374641435",
       "localHash": "4230918da7978a26d55db990399c79005271603871effcd42d121eccb4f3a8ea",
@@ -15,6 +25,11 @@
       "gid": "gid://shopify/Metaobject/439597957403",
       "localHash": "6f0e9b435095c992cb167bfe8c3336098343798ef4cb1c81143c2d6420612aa4",
       "remoteHash": "6f0e9b435095c992cb167bfe8c3336098343798ef4cb1c81143c2d6420612aa4"
+    },
+    "camerabody:nikon-s3-y2k": {
+      "gid": "gid://shopify/Metaobject/439901487387",
+      "localHash": "b4020a3b38feff47e73aafbd29a6fcf8798430ee240ba5fc1f686692fdccdb6b",
+      "remoteHash": "b4020a3b38feff47e73aafbd29a6fcf8798430ee240ba5fc1f686692fdccdb6b"
     },
     "camerabody:pentax-17": {
       "gid": "gid://shopify/Metaobject/171374706971",
@@ -40,6 +55,11 @@
       "gid": "gid://shopify/Metaobject/171374903579",
       "localHash": "a70d4cbb4b0772b4643d5f51db80f8a82315730f7df2fe6353ced58746162cc1",
       "remoteHash": "a70d4cbb4b0772b4643d5f51db80f8a82315730f7df2fe6353ced58746162cc1"
+    },
+    "filmstock:ilford-hp5-plus-400": {
+      "gid": "gid://shopify/Metaobject/439901815067",
+      "localHash": "c75dd834951a5c1eca03b25d43261b1e62e15da7f6466b58fa61a5b1322672b7",
+      "remoteHash": "c75dd834951a5c1eca03b25d43261b1e62e15da7f6466b58fa61a5b1322672b7"
     },
     "filmstock:kodak-double-x-5222": {
       "gid": "gid://shopify/Metaobject/439598121243",
@@ -76,6 +96,26 @@
       "localHash": "765e710c2f277a58018d11493c3cee27950c6af0e34cd6ec225b0a15ae956f08",
       "remoteHash": "765e710c2f277a58018d11493c3cee27950c6af0e34cd6ec225b0a15ae956f08"
     },
+    "lens:mamiya-sekor-100mm-f28": {
+      "gid": "gid://shopify/Metaobject/439901520155",
+      "localHash": "dbd2faf74cc240f0bcb842b0ca1b0bf641af9f9645bfda03f9cb5b6d68a8e60d",
+      "remoteHash": "dbd2faf74cc240f0bcb842b0ca1b0bf641af9f9645bfda03f9cb5b6d68a8e60d"
+    },
+    "lens:mamiya-sekor-150mm-f56": {
+      "gid": "gid://shopify/Metaobject/439901552923",
+      "localHash": "dfb995ab6eb7e983d07e07dc2b405e75c4bc414216b28b767478dfc00f9c70db",
+      "remoteHash": "dfb995ab6eb7e983d07e07dc2b405e75c4bc414216b28b767478dfc00f9c70db"
+    },
+    "lens:mamiya-sekor-250mm-f5": {
+      "gid": "gid://shopify/Metaobject/439901585691",
+      "localHash": "701cbe5e64cf72d68d53b521b2ed0048267d046d75e607632cf7e736fe15e947",
+      "remoteHash": "701cbe5e64cf72d68d53b521b2ed0048267d046d75e607632cf7e736fe15e947"
+    },
+    "lens:mamiya-sekor-65mm-f63": {
+      "gid": "gid://shopify/Metaobject/439901618459",
+      "localHash": "871a1db9b2cf887067587203990e0806cd57ca72201cfb4c263ed702bab82d86",
+      "remoteHash": "871a1db9b2cf887067587203990e0806cd57ca72201cfb4c263ed702bab82d86"
+    },
     "lens:nikkor-105mm-f25-ais": {
       "gid": "gid://shopify/Metaobject/439598055707",
       "localHash": "0aee3876edb8d4ead5f8aa77e3f797a8bb763c4f7f9b0a1d0ebbca6bd9dcbc05",
@@ -101,6 +141,16 @@
       "localHash": "d4c0d660b37f6724d93ab117f8a0ed77087dfa77414c2f01cb3d50696bab1d6e",
       "remoteHash": "d4c0d660b37f6724d93ab117f8a0ed77087dfa77414c2f01cb3d50696bab1d6e"
     },
+    "lens:nikkor-p-c-10-5cm-f25": {
+      "gid": "gid://shopify/Metaobject/439901683995",
+      "localHash": "cd8aaaf9722756e13658cd20e3442daa049026c3d1331a0c8a49cf5502a21091",
+      "remoteHash": "cd8aaaf9722756e13658cd20e3442daa049026c3d1331a0c8a49cf5502a21091"
+    },
+    "lens:nikkor-s-50mm-f14-y2k": {
+      "gid": "gid://shopify/Metaobject/439901716763",
+      "localHash": "4b88fbe82c13a752550997ad204ae358c05ca226fb4cadf4c4e4f99f65f404e5",
+      "remoteHash": "4b88fbe82c13a752550997ad204ae358c05ca226fb4cadf4c4e4f99f65f404e5"
+    },
     "lens:pentax-25mm-f35-hd-hf": {
       "gid": "gid://shopify/Metaobject/171374936347",
       "localHash": "38d9f007143546c4c803ec201c70726c5b72509db6e6dbdd996f9f9b8c433adf",
@@ -108,8 +158,18 @@
     },
     "lens:sigma-105mm-f28-os-hsm-macro": {
       "gid": "gid://shopify/Metaobject/171374838043",
-      "localHash": "eeca334b37707eddf1e4c62fb6f84011e334ef633887e665d0108aafc8e2aa2e",
-      "remoteHash": "eeca334b37707eddf1e4c62fb6f84011e334ef633887e665d0108aafc8e2aa2e"
+      "localHash": "0fe07934914ebd2ef169909fdc40fee509cd62605fa7a693af8c50c3615f0f96",
+      "remoteHash": "0fe07934914ebd2ef169909fdc40fee509cd62605fa7a693af8c50c3615f0f96"
+    },
+    "lens:w-nikkor-c-3-5cm-f18": {
+      "gid": "gid://shopify/Metaobject/439901749531",
+      "localHash": "77aec6a43f018d2096bad181b8a8be611ac2ff8afe5b1f5ae78a45e9eb833b13",
+      "remoteHash": "77aec6a43f018d2096bad181b8a8be611ac2ff8afe5b1f5ae78a45e9eb833b13"
+    },
+    "lens:zoom-nikkor-80-200mm-f4-ai-s": {
+      "gid": "gid://shopify/Metaobject/439901782299",
+      "localHash": "c20d2f44a16e68d0f95bdc01f770f47bdbe34c50937d05b55f6b3d677231f60f",
+      "remoteHash": "c20d2f44a16e68d0f95bdc01f770f47bdbe34c50937d05b55f6b3d677231f60f"
     },
     "photo:photo-2020-11-06-001": {
       "gid": "gid://shopify/Metaobject/439573479707",
