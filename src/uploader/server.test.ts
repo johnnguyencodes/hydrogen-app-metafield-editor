@@ -57,7 +57,6 @@ beforeEach(async () => {
   }
   await image
     .clone()
-    .withExif({ IFD0: { Make: "Nikon" } })
     .jpeg()
     .toFile(join(dir, "media", "done", "a.JPG"));
 });
@@ -92,11 +91,11 @@ const photos = () => loadPhotos(roots.contentRoot);
 const plants = () => loadPlants(photoMap(photos()), roots.contentRoot);
 
 describe("GET /api/inbox and /api/options", () => {
-  it("lists ready files with sizes and EXIF from the done/ original", async () => {
+  it("lists ready files with sizes (no EXIF: the photos are film scans)", async () => {
     expect((await get("/api/inbox")).data.files).toEqual([
-      { file: "a.webp", width: 960, height: 640, exif: { make: "Nikon" } },
-      { file: "b.webp", width: 960, height: 640, exif: {} },
-      { file: "c.webp", width: 960, height: 640, exif: {} },
+      { file: "a.webp", width: 960, height: 640 },
+      { file: "b.webp", width: 960, height: 640 },
+      { file: "c.webp", width: 960, height: 640 },
     ]);
   });
 

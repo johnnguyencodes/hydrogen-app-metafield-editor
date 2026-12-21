@@ -12,7 +12,6 @@ import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
 import { loadPosts } from "../content/posts";
 import { DEFAULT_CONTENT_ROOT, listMarkdown } from "../content/shared";
-import { readExifSuggestions } from "../media/prepare";
 import { buildGalleryIndex } from "./galleryIndex";
 import { galleryImageUrl } from "./galleryImage";
 import type { SyncState } from "../sync/state";
@@ -48,19 +47,14 @@ const fail = (status: number, ...errors: string[]): Reply => json(status, { erro
 
 export async function inbox({ contentRoot, mediaDir }: Roots): Promise<Reply> {
   const readyDir = path.join(mediaDir, "ready");
-  const doneDir = path.join(mediaDir, "done");
   const assigned = new Set(loadPhotos(contentRoot).map((p) => p.source));
-  const list = (dir: string) => (existsSync(dir) ? readdirSync(dir).sort() : []);
-  const originals = list(doneDir).filter((name) => /\.(jpe?g|tiff?)$/i.test(name));
+  const names = existsSync(readyDir) ? readdirSync(readyDir).sort() : [];
 
   const files = [];
-  for (const file of list(readyDir)) {
+  for (const file of names) {
     if (!isReadyFile(mediaDir, file) || assigned.has(sourceOf(file))) continue;
     const { width, height } = await sharp(path.join(readyDir, file)).metadata();
-    const base = path.parse(file).name;
-    const original = originals.find((name) => path.parse(name).name === base);
-    const exif = original ? await readExifSuggestions(path.join(doneDir, original)) : {};
-    files.push({ file, width, height, exif });
+    files.push({ file, width, height });
   }
   return json(200, { files });
 }
