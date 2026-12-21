@@ -23,6 +23,7 @@ import {
 } from "./galleryTypes";
 import { editPhotoFile } from "./photoEdit";
 import { EditError, validateEdit } from "./validateEdit";
+import { defaultPushService, type PushService } from "./pushService";
 import { assign, AssignError, isReadyFile, sourceOf, type Roots } from "./assign";
 
 export const HOST = "127.0.0.1";
@@ -229,17 +230,31 @@ export function index(file: string = INDEX_HTML): Reply {
   };
 }
 
+// One service per content root: it holds the lock and the last preview.
+const shared = new Map<string, Promise<PushService>>();
+function sharedPushService(contentRoot: string): Promise<PushService> {
+  let service = shared.get(contentRoot);
+  if (!service) shared.set(contentRoot, (service = defaultPushService(contentRoot)));
+  return service;
+}
+
 /** Routes on the raw URL, so `..` segments are never silently normalized away. */
 export async function route(
   method: string,
   url: string,
   body: string,
   roots: Roots,
+  push?: PushService,
 ): Promise<Reply> {
   const [pathname, query = ""] = url.split("?");
   try {
     if (method === "POST" && pathname === "/api/assign") return postAssign(body, roots);
     if (method === "POST" && pathname === "/api/gallery/edit") return editPhotos(body, roots);
+    if (method === "POST" && (pathname === "/api/push/preview" || pathname === "/api/push/apply")) {
+      const service = push ?? (await sharedPushService(roots.contentRoot));
+      const result = await (pathname.endsWith("preview") ? service.preview() : service.apply());
+      return json(result.status, result.body);
+    }
     if (method === "GET") {
       if (pathname === "/") return index();
       if (pathname === "/api/inbox") return await inbox(roots);
@@ -266,7 +281,7 @@ export async function route(
  * Refuses requests made through another host name (DNS rebinding) and POSTs a
  * web page could send cross-site without a preflight.
  */
-export function createUploader(roots: Roots): Server {
+export function createUploader(roots: Roots, push?: PushService): Server {
   return createServer((req, res) => {
     const send = (reply: Reply) => {
       res.writeHead(reply.status, {
@@ -290,7 +305,7 @@ export function createUploader(roots: Roots): Server {
     req.on("end", () => {
       if (size > MAX_BODY) return send(fail(413, "body too large"));
       const body = Buffer.concat(chunks).toString("utf8");
-      route(req.method ?? "GET", req.url ?? "/", body, roots).then(send);
+      route(req.method ?? "GET", req.url ?? "/", body, roots, push).then(send);
     });
   });
 }

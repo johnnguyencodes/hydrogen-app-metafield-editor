@@ -71,6 +71,10 @@ describe("push", () => {
     fieldsOf("a").set("summary", "admin");
     const before = shop.mutations.length;
     const refused = await push({ apply: true });
+    expect(refused.plan).toMatchObject([
+      { key: "lens:a", action: "refuse", note: "admin changed; run pull" },
+    ]);
+    expect(refused.plan[0].diff?.length).toBeGreaterThan(0);
     expect(refused.out).toMatch(/refuse +a: admin changed; run pull/);
     expect(refused.out).toContain('remote "admin"');
     expect(shop.mutations.length).toBe(before);
