@@ -8,8 +8,12 @@ import { GEAR_TYPES } from "../../schema/definitions";
 import { loadGear } from "../content/gear";
 import { loadPhotos, photoMap } from "../content/photos";
 import { loadPlants } from "../content/plants";
-import { DEFAULT_CONTENT_ROOT } from "../content/shared";
+import { loadPosts } from "../content/posts";
+import { DEFAULT_CONTENT_ROOT, listMarkdown } from "../content/shared";
 import { readExifSuggestions } from "../media/prepare";
+import { buildGalleryIndex } from "./galleryIndex";
+import { filterGallery } from "./galleryFilter";
+import { USAGE_TYPES, type GalleryFilter, type UsageType } from "./galleryTypes";
 import { assign, AssignError, isReadyFile, sourceOf, type Roots } from "./assign";
 
 export const HOST = "127.0.0.1";
@@ -60,6 +64,40 @@ export function options({ contentRoot }: Roots): Reply {
   return json(200, { plants, gear });
 }
 
+/** Every photo with its usage, filtered by the query string (read-only). */
+export function gallery(query: string, { contentRoot }: Roots): Reply {
+  const params = new URLSearchParams(query);
+  const photos = loadPhotos(contentRoot);
+  const map = photoMap(photos);
+  const plants = loadPlants(map, contentRoot);
+  const gear = loadGear(map, contentRoot);
+  const posts = loadPosts(map, contentRoot);
+  const files: Record<string, string> = {};
+  for (const rel of listMarkdown(contentRoot, "photos", { recursive: true })) {
+    files[path.posix.basename(rel, ".md")] = path.join(contentRoot, rel);
+  }
+  const all = buildGalleryIndex({ photos, files, gear, plants, posts });
+
+  const allowed = new Set<string>([...USAGE_TYPES, "unused"]);
+  const usage = (params.get("usage") ?? "")
+    .split(",")
+    .filter((v) => allowed.has(v)) as (UsageType | "unused")[];
+  const filter: GalleryFilter = {
+    usage,
+    plant: params.get("plant") ?? undefined,
+    gear: params.get("gear") ?? undefined,
+    from: params.get("from") ?? undefined,
+    to: params.get("to") ?? undefined,
+    q: params.get("q") ?? undefined,
+  };
+  return json(200, {
+    total: all.length,
+    photos: filterGallery(all, filter),
+    plants: plants.map((p) => p.handle),
+    gear: gear.map((g) => ({ handle: g.handle, name: g.display_name })),
+  });
+}
+
 /** `name` is the decoded part of the URL after /media/thumbs/. */
 export async function thumb(name: string, { mediaDir }: Roots): Promise<Reply> {
   if (!isReadyFile(mediaDir, name)) return fail(404, "not found");
@@ -107,12 +145,13 @@ export async function route(
   body: string,
   roots: Roots,
 ): Promise<Reply> {
-  const pathname = url.split("?")[0];
+  const [pathname, query = ""] = url.split("?");
   try {
     if (method === "POST" && pathname === "/api/assign") return postAssign(body, roots);
     if (method === "GET") {
       if (pathname === "/") return index();
       if (pathname === "/api/inbox") return await inbox(roots);
+      if (pathname === "/api/gallery") return gallery(query, roots);
       if (pathname === "/api/options") return options(roots);
       if (pathname.startsWith("/media/thumbs/")) {
         let name: string;

@@ -1,0 +1,65 @@
+// Shared shapes for the gallery tab (index builder, filter, server route).
+
+export const USAGE_TYPES = [
+  "gear",
+  "blog",
+  "photo-journal",
+  "plant-journal",
+  "plant-carousel",
+] as const;
+export type UsageType = (typeof USAGE_TYPES)[number];
+
+/** One place a photo is used. `ref` is the handle of the gear / post / plant. */
+export type Usage = { type: UsageType; ref: string };
+
+export type GalleryPhoto = {
+  handle: string;
+  /** Path of the photo's .md file relative to the repo root, e.g. content/photos/2025/photo-2025-01-01-001.md */
+  file: string;
+  date: string;
+  alt: string;
+  source: string;
+  kind: "photography" | "plant";
+  /** Plant handles: the photo's own plant plus plants whose journal or carousel use it. */
+  plants: string[];
+  /** Gear handles: the photo's camera/lens/film/format plus gear whose main_photo it is. */
+  gear: string[];
+  usage: Usage[];
+};
+
+/** Minimal inputs, so the builder is a pure function that is easy to test. */
+export type GalleryInput = {
+  photos: {
+    handle: string;
+    kind: "photography" | "plant";
+    date: string;
+    source: string;
+    alt: string;
+    camera?: string;
+    lens?: string;
+    film?: string;
+    format?: string;
+    plant?: string;
+  }[];
+  /** handle -> .md path relative to the repo root */
+  files: Record<string, string>;
+  gear: { handle: string; main_photo?: string }[];
+  plants: {
+    handle: string;
+    carousel: string[];
+    journal: { photos: string[] }[];
+  }[];
+  posts: { handle: string; section: "photography" | "plants"; photos: string[] }[];
+};
+
+export type GalleryFilter = {
+  /** Keep photos that have ANY of these usage types; "unused" keeps photos with no usage. */
+  usage?: (UsageType | "unused")[];
+  plant?: string;
+  gear?: string;
+  /** Inclusive YYYY-MM-DD bounds. */
+  from?: string;
+  to?: string;
+  /** Case-insensitive substring of the handle. */
+  q?: string;
+};
