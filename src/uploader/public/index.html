@@ -70,6 +70,21 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 .saveState.saved { color: #1a7f37; } .saveState.error { color: #b00020; }
 .roDate { font-size: 13px; color: #333; }
 .skipNote { font-size: 12px; color: #555; margin-bottom: 8px; }
+#pushBox { background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+#pushBox h2 { font-size: 14px; margin: 0 0 6px; }
+#pushBox .note { font-size: 12px; color: #555; margin: 6px 0 0; }
+#pushBtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#pushStopped, .pushWarn { color: #b00020; white-space: pre-wrap; margin-top: 8px; }
+#pushCounts { margin-top: 8px; font-weight: 600; }
+#pushList { list-style: none; padding: 0; margin: 6px 0 0; font-size: 13px; }
+#pushList li { padding: 2px 0; }
+#pushList .act { display: inline-block; min-width: 92px; font-weight: 600; font-size: 12px; }
+#pushList .act.refuse, #pushList .act.conflict, #pushList .act.error { color: #b00020; }
+#pushList .act.create, #pushList .act.update { color: #1a7f37; }
+#pushList .act.skip, #pushList .act.orphan, #pushList .act.adopt-needed { color: #666; }
+#pushList pre { margin: 2px 0 4px 96px; font-size: 12px; background: #f6f6f6; padding: 4px 6px; overflow: auto; }
+#pushResult { margin-top: 8px; white-space: pre-wrap; }
+#pushResult .ok { color: #1a7f37; } #pushResult .bad { color: #b00020; }
 </style>
 </head>
 <body>
@@ -138,6 +153,20 @@ select, input[type=date] { width: 100%; font: inherit; padding: 4px 6px; border:
 <div class="wrap" style="padding:0">
 <main>
   <h1>Gallery</h1>
+  <section id="pushBox" aria-label="Push to Shopify">
+    <h2>Push to Shopify</h2>
+    <div id="pushBtns">
+      <button type="button" id="pushPreview">Preview push</button>
+      <button type="button" id="pushApply" disabled>Apply to Shopify</button>
+      <span class="count" id="pushState" role="status"></span>
+    </div>
+    <div id="pushStopped" role="alert" hidden></div>
+    <div id="pushWarn" class="pushWarn" role="alert" hidden></div>
+    <div id="pushCounts"></div>
+    <ul id="pushList"></ul>
+    <div id="pushResult" role="status"></div>
+    <p class="note">Preview changes nothing. Apply writes to Shopify, then commits content/ and .sync/state.json and runs git push. To undo, put the old values back in the gallery and push again; do not git-revert state.json.</p>
+  </section>
   <form class="filters" id="gFilters" autocomplete="off">
     <fieldset id="gUsage">
       <legend>Where it is used</legend>
@@ -795,6 +824,79 @@ loadOptions();
     if (e.key === "Escape") closeLightbox();
     else if (e.key === "ArrowLeft") openLightbox(lbIndex - 1);
     else if (e.key === "ArrowRight") openLightbox(lbIndex + 1);
+  });
+})();
+</script>
+<script>
+"use strict";
+// Push button: Preview, then a separate Apply. All checks happen on the server.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const preview = $("pushPreview"), apply = $("pushApply");
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function clear() {
+    $("pushStopped").hidden = true; $("pushWarn").hidden = true;
+    $("pushCounts").textContent = ""; $("pushList").textContent = ""; $("pushResult").textContent = "";
+  }
+  function stopped(text) { const n = $("pushStopped"); n.textContent = text; n.hidden = false; apply.disabled = true; }
+  function busy(on, text) { preview.disabled = on; if (on) apply.disabled = true; $("pushState").textContent = text || ""; }
+  async function post(url) {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    return { status: res.status, body: await res.json() };
+  }
+  function renderPlan(body) {
+    const counts = Object.entries(body.counts || {}).map(([k, n]) => n + " " + k).join(", ");
+    $("pushCounts").textContent = counts || "Nothing to push.";
+    const list = $("pushList");
+    const order = ["error", "conflict", "refuse", "create", "update", "orphan", "adopt-needed", "skip"];
+    const plan = (body.plan || []).slice().sort((a, b) => order.indexOf(a.action) - order.indexOf(b.action));
+    for (const p of plan) {
+      const li = el("li");
+      li.appendChild(el("span", "act " + p.action, p.action));
+      li.appendChild(document.createTextNode(p.type + " " + p.handle + (p.note ? ": " + p.note : "")));
+      if (p.diff && p.diff.length) li.appendChild(el("pre", "", p.diff.join("\n")));
+      list.appendChild(li);
+    }
+  }
+  preview.addEventListener("click", async () => {
+    clear(); busy(true, "Checking git and Shopify...");
+    try {
+      const { status, body } = await post("/api/push/preview");
+      if (status !== 200) return stopped((body.errors || ["failed"]).join("\n"));
+      if (body.stopped) return stopped(body.stopped);
+      renderPlan(body);
+      const msgs = (body.warnings || []).slice();
+      if (!body.canApply) msgs.push(...(body.reasons || []));
+      if (msgs.length) { $("pushWarn").textContent = msgs.join("\n"); $("pushWarn").hidden = false; }
+      apply.disabled = !body.canApply;
+      $("pushState").textContent = body.canApply ? "Preview is clean. Apply is ready." : "Apply is blocked.";
+    } catch (err) { stopped(String(err)); }
+    finally { preview.disabled = false; if ($("pushState").textContent.startsWith("Checking")) $("pushState").textContent = ""; }
+  });
+  apply.addEventListener("click", async () => {
+    $("pushResult").textContent = ""; $("pushStopped").hidden = true;
+    busy(true, "Applying to Shopify...");
+    try {
+      const { status, body } = await post("/api/push/apply");
+      if (status !== 200) return stopped((body.errors || ["failed"]).join("\n"));
+      if (body.stopped) return stopped(body.stopped);
+      const out = $("pushResult");
+      for (const e of body.errors || []) out.appendChild(el("div", "bad", "Error: " + e));
+      if (body.committed) {
+        out.appendChild(el("div", "ok", "Committed " + body.commit));
+        out.appendChild(el("div", body.pushed ? "ok" : "bad",
+          body.pushed ? "git push succeeded." : "git push failed: " + body.pushOutput));
+        if (body.pushHelp) out.appendChild(el("div", "bad", body.pushHelp));
+      } else if (body.note) out.appendChild(el("div", "", body.note));
+      apply.disabled = true;
+      $("pushState").textContent = "Done. Run Preview again to check.";
+    } catch (err) { stopped(String(err)); }
+    finally { preview.disabled = false; if ($("pushState").textContent.startsWith("Applying")) $("pushState").textContent = ""; }
   });
 })();
 </script>

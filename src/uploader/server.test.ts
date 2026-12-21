@@ -365,3 +365,21 @@ describe("listener", () => {
     }
   });
 });
+
+describe("push routes", () => {
+  const service = {
+    preview: async () => ({ status: 200, body: { stage: "preview", canApply: true } }),
+    apply: async () => ({ status: 409, body: { errors: ["A push is already running."] } }),
+  };
+
+  it("routes preview and apply to the push service", async () => {
+    const preview = await route("POST", "/api/push/preview", "{}", roots, service);
+    expect(JSON.parse(String(preview.body))).toEqual({ stage: "preview", canApply: true });
+    const apply = await route("POST", "/api/push/apply", "{}", roots, service);
+    expect(apply.status).toBe(409);
+  });
+
+  it("has no GET push route", async () => {
+    expect((await route("GET", "/api/push/apply", "", roots, service)).status).toBe(404);
+  });
+});

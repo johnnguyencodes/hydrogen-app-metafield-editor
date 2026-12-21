@@ -197,11 +197,48 @@ function formatPlan(items: Item[], remote: Map<string, RemoteEntity>): string {
   return lines.join("\n");
 }
 
+/** One line of the plan, for callers that want results rather than log text. */
+export type PlanEntry = {
+  key: string;
+  type: string;
+  handle: string;
+  action:
+    | "create"
+    | "update"
+    | "skip"
+    | "refuse"
+    | "conflict"
+    | "orphan"
+    | "adopt-needed"
+    | "error";
+  note?: string;
+  diff?: string[];
+};
+
+export type PushResult = { errors: number; plan: PlanEntry[] };
+
+function toPlan(items: Item[], remote: Map<string, RemoteEntity>): PlanEntry[] {
+  return items.map((item) => {
+    const entry: PlanEntry = {
+      key: item.key,
+      type: item.type,
+      handle: item.handle,
+      action: LABELS[item.action] as PlanEntry["action"],
+    };
+    const note = item.error ?? item.note;
+    if (note) entry.note = note;
+    if (["update", "remote-changed", "conflict"].includes(item.action)) {
+      entry.diff = diffLines(item.wanted!, remote.get(item.key)?.canonical);
+    }
+    return entry;
+  });
+}
+
 export async function runPush(
   options: PushOptions,
   request: Request,
   log: (line: string) => void = console.log,
-): Promise<{ errors: number }> {
+): Promise<PushResult> {
   const { apply = false, force = false, adopt = false } = options;
   const statePath = options.statePath ?? ".sync/state.json";
   const content = loadContent(options.contentRoot);
@@ -272,6 +309,7 @@ export async function runPush(
     }
   }
   log(formatPlan(items, remote));
+  const plan = toPlan(items, remote);
   const errors = items.filter((i) => i.action === "error").length;
 
   const record = async (key: string, entry: EntityState) => {
@@ -325,11 +363,11 @@ export async function runPush(
     log(
       `\nPreview: nothing was changed in Shopify. Re-run with --apply to write.`,
     );
-    return { errors };
+    return { errors, plan };
   }
   if (errors > 0) {
     log(`\n${errors} error(s): nothing was applied.`);
-    return { errors };
+    return { errors, plan };
   }
 
   await uploadPendingFiles(
@@ -413,7 +451,7 @@ export async function runPush(
   }
 
   log("\nDone.");
-  return { errors };
+  return { errors, plan };
 }
 
 function planItem(
