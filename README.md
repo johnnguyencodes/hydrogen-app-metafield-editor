@@ -23,8 +23,8 @@ The tool is local only: a set of `npm run` commands plus a small web app on
 
 ## Setup
 
-- **Node:** this repo is developed on Node 24 (`@types/node` is 24.x). No `engines` field
-  or `.nvmrc` pins it.
+- **Node:** 24, pinned in `.nvmrc` (`nvm use`) and in `engines` (`>=24 <25`) in
+  `package.json`.
 - **Install:** `npm install`. `sharp` downloads a native binary for your platform.
 - **`.env`:** copy `.env.example` to `.env` and fill it in. Never commit `.env`. It is
   already in `.gitignore` (`.env` and `.env.*`, with an exception for `.env.example`).
@@ -33,8 +33,6 @@ The tool is local only: a set of `npm run` commands plus a small web app on
 | --- | --- | --- |
 | `SHOPIFY_STORE_DOMAIN` | `src/lib/admin.ts` | The store's `*.myshopify.com` domain |
 | `SHOPIFY_ACCESS_TOKEN` | `src/lib/admin.ts` | Admin API access token of a custom app |
-| `SHOPIFY_API_KEY` | nothing | Listed in `.env.example`; no code reads it |
-| `SHOPIFY_API_SECRET` | nothing | Listed in `.env.example`; no code reads it |
 | `UPLOADER_PORT` | `src/uploader/server.ts` | Optional. Overrides port 4321 |
 
 The token comes from a custom app in the Shopify admin, using the Admin API. It needs
@@ -138,8 +136,8 @@ yet. Select photos (shift-click selects a range), then fill in the panel:
     option.
   - The "Set ... for all selected" buttons copy one value onto each selected photo.
 - **No EXIF prefill:** these are film negative scans, so their EXIF describes the scanner,
-  not the shot. Aperture and shutter are always typed by hand. (`/api/inbox` still reads
-  EXIF from `media/done/`, but the page ignores it.)
+  not the shot. Aperture and shutter are always typed by hand, and the uploader never
+  reads EXIF. (`prepare-images` still prints the scan's EXIF in its log line.)
 
 Save checks the whole batch first and writes nothing if anything is invalid. Otherwise
 it writes one file per photo, `content/photos/<YYYY>/photo-<YYYY-MM-DD>-<NNN>.md`, with
@@ -156,8 +154,13 @@ disk on every request.
     (photography section), plant journals, plant carousels, unused.
   - Plant, gear, a date range (from / to), and a handle search.
   - Reset clears all filters.
-- **Lightbox:** click a photo to see it large, with previous / next / close. Each
-  image's URL is its `source` plus `?width=1600`.
+- **Images:** a photo that is not pushed yet (its `source` is `media/ready/...`) shows the
+  local thumbnail from `/media/thumbs/` (480 px). Once push has recorded its Shopify
+  Files URL in `.sync/state.json`, the gallery shows that URL instead. Push never rewrites
+  `source`. The choice is `galleryImageUrl` in `src/uploader/galleryImage.ts`. Photos
+  with a URL `source` show that URL. The page adds `?width=360` for cards and
+  `?width=1600` for the lightbox.
+- **Lightbox:** click a photo to see it large, with previous / next / close.
 - **Edit mode:** select photos (click, shift-click, or "Select all shown").
   - Fields you can edit: alt text, aperture, shutter, the four gear fields (photography
     photos), and plant (plant photos). A shared field shows "mixed" when the selected
@@ -417,6 +420,7 @@ Options go after `--`, for example `npm run push -- --apply`.
 | `npm run definitions` | Preview the metaobject and product-metafield definitions against the store |
 | `npm test` | `vitest run`: every `src/**/*.test.ts` and `scripts/**/*.test.ts` |
 | `npm run build` | `tsc -b`, the typecheck. It also emits into `dist/`, which is gitignored |
+| `npm run lint` | ESLint (`eslint.config.mjs`: typescript-eslint recommended, Node globals, Prettier-compatible) |
 | `npm run cleanup-old-fields` | One-off script that deletes the old pre-migration fields. Preview unless `--apply` |
 
 ### push
@@ -514,12 +518,10 @@ media/            local images (gitignored): inbox/, ready/, done/, thumbs/
 ## Known gaps
 
 - **No CI.** This repo has no GitHub Actions or any other checks. "Green" means
-  `npm test` and `npm run build` (`tsc -b`) both pass locally.
-- **No working lint.** ESLint and Prettier are in `devDependencies`, but there is no
-  `lint` script. The config file is `.eslint.cjs`, a legacy-format file that ESLint 9
-  does not load, and it extends `next/core-web-vitals`.
-- **Photos that are not pushed yet don't show in the gallery.** For a photo whose
-  `source` is still `media/ready/...`, the gallery and lightbox request
-  `media/ready/<file>.webp?width=...`, and the server does not serve that path. This
-  stays true after the push, because push records the Shopify URL in state.json and
-  does not rewrite `source`.
+  `npm test`, `npm run build` (`tsc -b`), and `npm run lint` all pass locally.
+- **Lint warnings left on purpose.** `no-explicit-any` is a warning, not an error, in
+  `scripts/cleanup/runOldFields.ts`, `scripts/cleanup/runOldFields.test.ts`, and
+  `src/sync/testShop.ts` (untyped Admin API fakes). Type them, then remove the override
+  block in `eslint.config.mjs`.
+- **The uploader page's inline script is not linted.** ESLint does not read
+  `src/uploader/public/index.html`.
